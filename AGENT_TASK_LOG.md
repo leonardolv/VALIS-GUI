@@ -6,6 +6,12 @@ work this file; always append, never overwrite another agent's entries.
 
 ## Completed
 
+### 2026-11-30 UTC - Performance metric histories grew without bound
+Status: **done** (Claude)
+- Root cause: `PerformanceMetrics` appended every memory sample / thumbnail time / registration time to plain lists forever; the Performance Statistics dialog samples memory every couple of seconds, so a long session leaked steadily.
+- Solution: `_append_capped` keeps the newest `MAX_HISTORY_SAMPLES` (2000) entries; new all-time counters `total_thumbnails_tracked` / `total_memory_samples` feed the summary and the dialog so displayed counts stay accurate (averages are over the recent window).
+- Validation: new test in `tests/test_performance_without_psutil.py`; perf/utils tests 28 passed (3 qtbot-fixture errors are pre-existing: Qt/pytest-qt unavailable in this sandbox, PySide6 not importable).
+
 ### 2026-11-27 UTC - Analysis dialog showed "Mean 0.000 / Max 0.000" when no pair was measured
 Status: **done** (Claude)
 - Root cause: `summarize_error_dataframe` returns mean/max `0.0` when every pair is NaN (unmeasured); `AnalysisPlotDialog` printed those as `0.000`, which reads as a perfect registration.
