@@ -10,6 +10,7 @@ from PySide6 import QtCore
 
 from valis_workstation.models.config import Config
 from valis_workstation.services.valis_pipeline import run_valis_pipeline
+from valis_workstation.utils.exceptions import UserVisibleError
 from valis_workstation.utils.performance import get_performance_monitor
 
 logger = logging.getLogger(__name__)
@@ -82,6 +83,18 @@ class ValisWorker(QtCore.QObject):
                 self.cancelled.emit()
                 return
 
+        except UserVisibleError as exc:
+            if self._cancel_event.is_set():
+                # The pipeline reports a user cancel by raising; that is a
+                # cancellation, not a failure (no error dialog).
+                logger.info("Registration cancelled (%s)", exc)
+                self.stage_changed.emit("Cancelled")
+                self.cancelled.emit()
+                return
+            logger.exception("VALIS pipeline failed")
+            self.stage_changed.emit("Failed")
+            self.failed.emit(str(exc), traceback.format_exc())
+            return
         except Exception as exc:
             logger.exception("VALIS pipeline failed")
             self.stage_changed.emit("Failed")

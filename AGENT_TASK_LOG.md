@@ -6,6 +6,12 @@ work this file; always append, never overwrite another agent's entries.
 
 ## Completed
 
+### 2026-12-01 UTC - Cancelling a registration showed a "failed" error instead of "cancelled"
+Status: **done** (Claude)
+- Root cause: `run_valis_pipeline` honours `cancel_check` by raising `UserVisibleError("Registration cancelled by user")`. `ValisWorker.run` only checked the cancel flag after a successful return, so the raise fell into `except Exception` and emitted `failed` (error dialog "Registration cancelled by user") instead of `cancelled`.
+- Solution: `ValisWorker.run` catches `UserVisibleError` first; when the cancel flag is set it emits `Cancelled` / `cancelled`, otherwise it reports a failure as before.
+- Validation: two new tests in `tests/test_worker.py` (need Qt, skipped in this sandbox where PySide6 is absent); logic checked with a stubbed `PySide6.QtCore`: cancel gives `cancelled` and no `failed`; a non-cancel error still gives `failed`.
+
 ### 2026-11-30 UTC - Performance metric histories grew without bound
 Status: **done** (Claude)
 - Root cause: `PerformanceMetrics` appended every memory sample / thumbnail time / registration time to plain lists forever; the Performance Statistics dialog samples memory every couple of seconds, so a long session leaked steadily.
