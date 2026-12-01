@@ -99,3 +99,41 @@ class TestValisWorkerSignals:
 
         thread.quit()
         thread.wait()
+
+
+    def test_cancel_raised_by_pipeline_is_cancelled_not_failed(
+        self, qtbot, monkeypatch, tmp_path: Path
+    ) -> None:
+        """run_valis_pipeline raises UserVisibleError when cancel_check fires."""
+        from valis_workstation.utils.exceptions import UserVisibleError
+
+        def pipeline(*args, cancel_check=None, **kwargs):
+            assert cancel_check()
+            raise UserVisibleError("Registration cancelled by user")
+
+        monkeypatch.setattr(
+            "valis_workstation.workers.valis_worker.run_valis_pipeline", pipeline
+        )
+        worker = ValisWorker(Config(), [tmp_path / "s.tif"], tmp_path)
+        worker.cancel()
+        failed = []
+        worker.failed.connect(lambda *a: failed.append(a))
+        with qtbot.waitSignal(worker.cancelled, timeout=3000):
+            worker.run()
+        assert failed == []
+
+    def test_user_visible_error_without_cancel_is_failed(
+        self, qtbot, monkeypatch, tmp_path: Path
+    ) -> None:
+        from valis_workstation.utils.exceptions import UserVisibleError
+
+        def pipeline(*args, **kwargs):
+            raise UserVisibleError("Not enough disk space")
+
+        monkeypatch.setattr(
+            "valis_workstation.workers.valis_worker.run_valis_pipeline", pipeline
+        )
+        worker = ValisWorker(Config(), [tmp_path / "s.tif"], tmp_path)
+        with qtbot.waitSignal(worker.failed, timeout=3000) as blocker:
+            worker.run()
+        assert "disk space" in blocker.args[0]
