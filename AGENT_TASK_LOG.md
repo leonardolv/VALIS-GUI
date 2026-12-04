@@ -6,6 +6,20 @@ work this file; always append, never overwrite another agent's entries.
 
 ## Completed
 
+### 2026-12-04 UTC - ValisWorker no longer reruns the whole registration on a TypeError
+`ValisWorker.run` retried `run_valis_pipeline` without `stage_callback` whenever
+a `TypeError` message contained "stage_callback"; an unrelated TypeError raised
+deep inside a long registration could therefore rerun it. `run_valis_pipeline`
+always accepts `stage_callback` (verified in its signature and the only caller),
+so the fallback is removed: a TypeError now fails once through `failed`.
+Three test fakes (`test_worker.py`, `test_all_features.py`,
+`test_performance_monitoring_wiring.py`) lacked `stage_callback` and only passed
+via the fallback; they now match the real signature. New tests: TypeError fails
+once with a single call (red on old code), and a signature pin. Offscreen: every
+test file passes when run per file (657 passed); one whole-suite invocation
+aborts in a native crash while importing valis (environmental, also on main).
+PR: see PR description (link added on merge).
+
 ### 2026-12-01 UTC - Cancelling a registration showed a "failed" error instead of "cancelled"
 Status: **done** (Claude)
 - Root cause: `run_valis_pipeline` honours `cancel_check` by raising `UserVisibleError("Registration cancelled by user")`. `ValisWorker.run` only checked the cancel flag after a successful return, so the raise fell into `except Exception` and emitted `failed` (error dialog "Registration cancelled by user") instead of `cancelled`.

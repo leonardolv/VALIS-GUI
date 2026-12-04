@@ -58,24 +58,14 @@ class ValisWorker(QtCore.QObject):
                 "stage_callback": self.stage_changed.emit,
                 "cancel_check": self._cancel_event.is_set,
             }
-            try:
-                result = run_valis_pipeline(
-                    self._config,
-                    self._slides,
-                    self._output_dir,
-                    **kwargs,
-                )
-            except TypeError as exc:
-                if "stage_callback" in str(exc):
-                    kwargs.pop("stage_callback", None)
-                    result = run_valis_pipeline(
-                        self._config,
-                        self._slides,
-                        self._output_dir,
-                        **kwargs,
-                    )
-                else:
-                    raise
+            # run_valis_pipeline always accepts stage_callback; do not retry on
+            # TypeError (it could rerun an expensive registration).
+            result = run_valis_pipeline(
+                self._config,
+                self._slides,
+                self._output_dir,
+                **kwargs,
+            )
 
             if self._cancel_event.is_set():
                 logger.info("Registration cancelled")
