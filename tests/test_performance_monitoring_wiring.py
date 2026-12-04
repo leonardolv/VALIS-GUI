@@ -239,7 +239,10 @@ class TestValisWorkerTracksRegistration:
         from valis_workstation.models.config import Config
         from valis_workstation.workers.valis_worker import ValisWorker
 
-        def fake_pipeline(config, slides, output_dir, progress_callback=None, cancel_check=None):
+        def fake_pipeline(
+            config, slides, output_dir, progress_callback=None,
+            stage_callback=None, cancel_check=None,
+        ):
             return {"output_dir": str(output_dir)}
 
         monkeypatch.setattr(

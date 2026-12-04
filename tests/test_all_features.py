@@ -1105,7 +1105,8 @@ class TestValisWorkerExtended:
         from valis_workstation.workers.valis_worker import ValisWorker
 
         def fake_pipeline(
-            config, slides, output_dir, progress_callback=None, cancel_check=None
+            config, slides, output_dir, progress_callback=None,
+            stage_callback=None, cancel_check=None
         ):
             if progress_callback:
                 progress_callback(50)

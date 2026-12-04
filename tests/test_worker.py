@@ -21,7 +21,8 @@ class TestValisWorkerSignals:
         self, qtbot, monkeypatch, tmp_path: Path
     ) -> None:
         def fake_pipeline(
-            config, slides, output_dir, progress_callback=None, cancel_check=None
+            config, slides, output_dir, progress_callback=None,
+            stage_callback=None, cancel_check=None
         ):
             if progress_callback:
                 progress_callback(50)
@@ -78,7 +79,8 @@ class TestValisWorkerSignals:
         self, qtbot, monkeypatch, tmp_path: Path
     ) -> None:
         def cancelling_pipeline(
-            config, slides, output_dir, progress_callback=None, cancel_check=None
+            config, slides, output_dir, progress_callback=None,
+            stage_callback=None, cancel_check=None
         ):
             return {"output_dir": str(output_dir)}
 
@@ -137,3 +139,33 @@ class TestValisWorkerSignals:
         with qtbot.waitSignal(worker.failed, timeout=3000) as blocker:
             worker.run()
         assert "disk space" in blocker.args[0]
+
+    def test_type_error_from_pipeline_fails_once_without_rerun(
+        self, qtbot, monkeypatch, tmp_path: Path
+    ) -> None:
+        """A TypeError (even one mentioning stage_callback) must not rerun."""
+        calls = []
+
+        def pipeline(*args, **kwargs):
+            calls.append(kwargs)
+            raise TypeError("bad operand for stage_callback handling")
+
+        monkeypatch.setattr(
+            "valis_workstation.workers.valis_worker.run_valis_pipeline", pipeline
+        )
+        worker = ValisWorker(Config(), [tmp_path / "s.tif"], tmp_path)
+        finished = []
+        worker.finished.connect(lambda *a: finished.append(a))
+        with qtbot.waitSignal(worker.failed, timeout=3000) as blocker:
+            worker.run()
+        assert len(calls) == 1
+        assert "stage_callback" in calls[0]
+        assert "stage_callback" in blocker.args[0]
+        assert finished == []
+
+    def test_pipeline_signature_accepts_stage_callback(self) -> None:
+        import inspect
+
+        from valis_workstation.services.valis_pipeline import run_valis_pipeline
+
+        assert "stage_callback" in inspect.signature(run_valis_pipeline).parameters
