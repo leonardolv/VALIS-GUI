@@ -6,6 +6,25 @@
 
 ## Completed
 
+### Task: WelcomePanel accessibility metadata, object names, public properties, ergonomics helpers, and MainWindow property
+- **Completed**: 2026-12-05
+- **Problem / Root Cause**: `WelcomePanel` (`src/valis_workstation/ui/welcome_panel.py`) lacked `accessibleName` and `accessibleDescription` metadata, standardized object names on title/intro/steps/card controls, public widget properties, ergonomic slide count/status/button queries, a programmatic `trigger_open_folder()` action, and a `MainWindow.welcome_panel` accessor; `set_slide_count(0)` also left prior status text behind when hiding the banner.
+- **Solution & Code Changes**:
+  - `src/valis_workstation/ui/welcome_panel.py`:
+    - Configured accessible name (`Welcome Panel`) and description on `WelcomePanel`, plus accessible description on `WelcomeOpenButton`.
+    - Standardized object names and accessible names (`WelcomeCard`, `WelcomeTitle`, `WelcomeIntro`, `WelcomeSteps`, `WelcomeStatus`).
+    - Updated `set_slide_count()` to track `_slide_count` and clear `_status_label` text when `count <= 0`.
+    - Exposed 7 public widget properties (`scroll_area`, `title_label`, `intro_label`, `status_label`, `open_button`, `steps_label`, `viewer_note_label`).
+    - Added ergonomic query and trigger helpers (`slide_count()`, `status_text()`, `is_status_visible()`, `open_button_text()`, `viewer_note_text()`, `trigger_open_folder()`).
+  - `src/valis_workstation/main_window.py`:
+    - Exposed `welcome_panel` property on `MainWindow`.
+  - `tests/test_welcome_panel_accessibility.py`:
+    - Created dedicated unit tests covering accessibility metadata, object names, cursor shape, public properties, `set_slide_count()` transitions, `trigger_open_folder()`, and `MainWindow.welcome_panel`.
+- **Test Results & Verification Evidence**:
+  - `python -m ruff check src/ tests/ --select F821,F822,F823,E9,F63,F7,B023`: 0 errors (`All checks passed!`).
+  - `QT_QPA_PLATFORM=offscreen python -m pytest tests/ -q --tb=short`: 651 passed in 43.95s, 0 errors.
+- **Status**: Completed
+
 ### Task: SlidePreviewDock accessibility metadata, object names, public properties, ergonomics helpers, and action triggers
 - **Completed**: 2026-11-22
 - **Problem / Root Cause**: `SlidePreviewDock` lacked accessible descriptions, standardized object names for filter/sort/size controls, pointing hand cursors on interactive toggles/sliders, public widget properties, ergonomic state queries/setters for programmatic slide inspection/selection, and action triggers for automated navigation.

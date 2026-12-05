@@ -1799,4 +1799,9 @@ class MainWindow(QtWidgets.QMainWindow):
         """Public access to the layer controls dock widget, or None."""
         return self._layer_controls_dock
 
+    @property
+    def welcome_panel(self) -> WelcomePanel | None:
+        """Public access to the central welcome panel widget, or None."""
+        return getattr(self, "_welcome_panel", None)
+
 
