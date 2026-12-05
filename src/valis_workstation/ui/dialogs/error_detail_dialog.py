@@ -226,6 +226,7 @@ def show_error_dialog(
     error_message: str,
     exception: Exception | None = None,
     log_file: Path | None = None,
+    technical_details: str = "",
 ) -> None:
     """
     Show an enhanced error dialog with technical details.
@@ -235,28 +236,34 @@ def show_error_dialog(
         error_message: User-friendly error message
         exception: Optional exception object for technical details
         log_file: Optional path to log file for log excerpt
+        technical_details: Optional pre-formatted technical details or traceback text
     """
-    technical_details = ""
+    formatted_exception = ""
     if exception:
         import traceback
 
-        technical_details = "".join(
+        formatted_exception = "".join(
             traceback.format_exception(
                 type(exception), exception, exception.__traceback__
             )
         )
 
+    if technical_details and formatted_exception:
+        combined_details = f"{technical_details}\n\n{formatted_exception}"
+    else:
+        combined_details = technical_details or formatted_exception
+
     log_excerpt = ""
     if log_file and log_file.exists():
         try:
             # Read last 50 lines of log file
-            with open(log_file, "r", encoding="utf-8") as f:
+            with open(log_file, "r", encoding="utf-8", errors="replace") as f:
                 lines = f.readlines()
                 log_excerpt = "".join(lines[-50:])
         except Exception:
             logger.exception("Failed to read log file")
 
-    dialog = ErrorDetailDialog(error_message, technical_details, log_excerpt, parent)
+    dialog = ErrorDetailDialog(error_message, combined_details, log_excerpt, parent)
     if os.environ.get("QT_QPA_PLATFORM") == "offscreen" or os.environ.get("PYTEST_CURRENT_TEST"):
         return
     dialog.exec()

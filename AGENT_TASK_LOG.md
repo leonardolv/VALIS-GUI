@@ -6,6 +6,13 @@ work this file; always append, never overwrite another agent's entries.
 
 ## Completed
 
+### 2026-12-05 UTC - Fix on_worker_failed TypeError Crash in show_error_dialog and Stop StatusDock Timing on Failure
+Status: **done** (Antigravity)
+- `src/valis_workstation/ui/dialogs/error_detail_dialog.py`: Added `technical_details: str = ""` parameter to `show_error_dialog()` (combining with `exception` traceback when both are provided) so `main_window_workflow.on_worker_failed()` no longer raises `TypeError` on worker failure; added `errors="replace"` when reading log excerpts.
+- `src/valis_workstation/ui/status_dock.py`: Updated `StatusDock.set_stage()` to clear `_run_started_at = None` on `failed` or `cancelled` stages so elapsed/ETA updates stop when a run terminates.
+- `tests/test_error_detail_dialog.py` & `tests/test_status_dock_timing.py`: Added headless regression tests for `show_error_dialog(..., technical_details=...)`, combined `exception` + `technical_details`, `on_worker_failed()` with `MainWindow`, and `StatusDock` timing freeze on `Failed`/`Cancelled`.
+- Validation: `ruff check src/ tests/ --select F821,F822,F823,E9,F63,F7,B023` clean (`All checks passed!`); `QT_QPA_PLATFORM=offscreen python -m pytest tests/ -q --tb=short` (656 passed in 47.61s, 0 errors).
+
 ### 2026-12-05 UTC - WelcomePanel Accessibility Metadata, Object Names, Public Properties, Ergonomics Helpers, and MainWindow Property
 Status: **done** (Antigravity)
 - `src/valis_workstation/ui/welcome_panel.py`: Configured accessible name (`Welcome Panel`) and description on `WelcomePanel` and `WelcomeOpenButton`; standardized object names and accessible names (`WelcomeCard`, `WelcomeTitle`, `WelcomeIntro`, `WelcomeSteps`, `WelcomeStatus`); updated `set_slide_count()` to record `_slide_count` and clear `_status_label` text when reset to 0; exposed 7 public properties (`scroll_area`, `title_label`, `intro_label`, `status_label`, `open_button`, `steps_label`, `viewer_note_label`) and ergonomic helpers (`slide_count()`, `status_text()`, `is_status_visible()`, `open_button_text()`, `viewer_note_text()`, `trigger_open_folder()`).

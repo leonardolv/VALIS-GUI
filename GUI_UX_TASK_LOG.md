@@ -6,6 +6,26 @@
 
 ## Completed
 
+### Task: Fix on_worker_failed TypeError crash in show_error_dialog and stop StatusDock timing on failure
+- **Completed**: 2026-12-05
+- **Problem / Root Cause**: `main_window_workflow.on_worker_failed()` (`src/valis_workstation/ui/main_window_workflow.py`) invoked `show_error_dialog(..., technical_details=technical_details, ...)` when registration failed, but `show_error_dialog()` (`src/valis_workstation/ui/dialogs/error_detail_dialog.py`) only accepted `(parent, error_message, exception=None, log_file=None)`, raising `TypeError` instead of displaying `ErrorDetailDialog`. Additionally, `StatusDock.set_stage()` (`src/valis_workstation/ui/status_dock.py`) left `_run_started_at` active on `Failed` and `Cancelled` stages, causing the 1 s timer to keep advancing the elapsed/ETA readout after failure.
+- **Solution & Code Changes**:
+  - `src/valis_workstation/ui/dialogs/error_detail_dialog.py`:
+    - Added `technical_details: str = ""` parameter to `show_error_dialog()`, combining it cleanly with any formatted `exception` traceback before constructing `ErrorDetailDialog`.
+    - Added `errors="replace"` when reading `log_file` excerpts to avoid `UnicodeDecodeError` on malformed log bytes.
+  - `src/valis_workstation/ui/status_dock.py`:
+    - Updated `StatusDock.set_stage()` to clear `_run_started_at = None` when transitioning to `failed` or `cancelled` so elapsed/ETA updates stop cleanly.
+  - `tests/test_error_detail_dialog.py`:
+    - Added regression tests covering `show_error_dialog(..., technical_details=...)`, combined `exception` + `technical_details`, and `main_window_workflow.on_worker_failed()` end-to-end with `MainWindow`; removed unused `os` import.
+  - `tests/test_status_dock_timing.py`:
+    - Added parametrized regression tests verifying `set_stage("Failed")` and `set_stage("Cancelled")` clear `_run_started_at` and freeze timing updates.
+- **Test Results & Verification Evidence**:
+  - `python -m ruff check src/valis_workstation/ui/dialogs/error_detail_dialog.py tests/test_error_detail_dialog.py tests/test_status_dock_timing.py`: 0 errors (`All checks passed!`).
+  - `python -m ruff check src/ tests/ --select F821,F822,F823,E9,F63,F7,B023`: 0 errors (`All checks passed!`).
+  - `python -m ruff check src/ tests/`: 185 pre-existing errors (down from 187 baseline; 0 new findings in touched code).
+  - `QT_QPA_PLATFORM=offscreen python -m pytest tests/ -q --tb=short`: 656 passed in 47.61s, 0 errors.
+- **Status**: Completed
+
 ### Task: WelcomePanel accessibility metadata, object names, public properties, ergonomics helpers, and MainWindow property
 - **Completed**: 2026-12-05
 - **Problem / Root Cause**: `WelcomePanel` (`src/valis_workstation/ui/welcome_panel.py`) lacked `accessibleName` and `accessibleDescription` metadata, standardized object names on title/intro/steps/card controls, public widget properties, ergonomic slide count/status/button queries, a programmatic `trigger_open_folder()` action, and a `MainWindow.welcome_panel` accessor; `set_slide_count(0)` also left prior status text behind when hiding the banner.
