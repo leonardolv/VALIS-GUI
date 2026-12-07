@@ -31,12 +31,15 @@ def sanitize_project_name(text: str) -> str:
     OS strips them silently, so "x." and "x" would share a folder), and
     refuses names made only of dots: ``".."`` would send the results to the
     parent of ``output/``. Empty results fall back to the default name and
-    reserved device names get a ``_project`` suffix.
+    reserved device names (with or without an extension, e.g. ``NUL.v2``)
+    get a ``_project`` suffix.
     """
     name = _INVALID_NAME_CHARS.sub("_", text.strip()).rstrip(". ")
     if not name:
         name = DEFAULT_PROJECT_NAME
-    if name.upper() in RESERVED_NAMES:
+    # Windows treats "NUL.v2" like "NUL": the device name is whatever precedes
+    # the first dot, ignoring trailing spaces.
+    if name.split(".", 1)[0].rstrip().upper() in RESERVED_NAMES:
         name = f"{name}_project"
     return name
 

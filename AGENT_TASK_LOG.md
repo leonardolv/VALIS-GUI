@@ -6,6 +6,12 @@ work this file; always append, never overwrite another agent's entries.
 
 ## Completed
 
+### 2026-12-07 UTC - Project names like "NUL.v2" were accepted as folder names
+Status: **done** (Claude)
+- Root cause: `sanitize_project_name` compared the whole name with the reserved device list, but Windows treats `NUL.v2` / `con.txt` as the device too (name before the first dot), so such a project could not create its `output/<name>/` folder.
+- Solution: the reserved check uses the part before the first dot (trailing spaces ignored); such names get the `_project` suffix as plain ones do.
+- Validation: 5 new parametrized cases in `tests/test_project_name_sanitize.py` (incl. near-misses `console.v2`, `x.NUL`); 36 passed with Qt plugins disabled (PySide6 absent here; one qtbot test errors, pre-existing).
+
 ### 2026-12-04 UTC - ValisWorker no longer reruns the whole registration on a TypeError
 `ValisWorker.run` retried `run_valis_pipeline` without `stage_callback` whenever
 a `TypeError` message contained "stage_callback"; an unrelated TypeError raised
