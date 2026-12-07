@@ -51,3 +51,17 @@ def test_properties_dock_config_uses_sanitizer(qtbot):
     assert "border: 2px solid red" in dock._project_name.styleSheet()
     dock._project_name.setText("ok")
     assert dock._project_name.styleSheet() == ""
+
+
+@pytest.mark.parametrize(
+    "raw, expected",
+    [
+        ("NUL.v2", "NUL.v2_project"),
+        ("con.txt", "con.txt_project"),
+        ("COM1 .x", "COM1 .x_project"),
+        ("console.v2", "console.v2"),
+        ("x.NUL", "x.NUL"),
+    ],
+)
+def test_reserved_device_names_with_extension(raw, expected):
+    assert sanitize_project_name(raw) == expected
