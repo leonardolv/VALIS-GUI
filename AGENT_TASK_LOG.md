@@ -6,6 +6,12 @@ work this file; always append, never overwrite another agent's entries.
 
 ## Completed
 
+### 2026-12-08 UTC - Fix Unparented Layer-Loading Timers and closeEvent Cleanup in MainWindow
+Status: **done** (Antigravity)
+- `src/valis_workstation/main_window.py`: Added `_is_headless()` guard around `ui/confirm_close` `QMessageBox.question`; replaced unparented `QTimer.singleShot` callbacks in `_load_registered_layers()` and `showEvent()` with parented `QTimer(self)` instances (`_layer_load_timer`, `_layer_progress_close_timer`, `_toolbar_adapt_timer`), `_closing`/`_layer_load_generation` guards, and `_cancel_layer_loading()` / `_stop_window_timers()` invoked in `closeEvent()` (also stopping `StatusDock._timing_timer`).
+- `tests/test_main_window_lifecycle.py`: Added regression tests verifying safe mid-load close without post-close `AttributeError`, empty-folder timer cancellation, timer cleanup, and headless `confirm_close` bypass.
+- Validation: `ruff check src/valis_workstation/main_window.py tests/test_main_window_lifecycle.py --select F821,F822,F823,E9,F63,F7,B023,F401,F841` clean (`All checks passed!`); `QT_QPA_PLATFORM=offscreen python -m pytest tests/ -q --tb=short` (659 passed in 45.44s, 0 errors).
+
 ### 2026-12-05 UTC - Fix on_worker_failed TypeError Crash in show_error_dialog and Stop StatusDock Timing on Failure
 Status: **done** (Antigravity)
 - `src/valis_workstation/ui/dialogs/error_detail_dialog.py`: Added `technical_details: str = ""` parameter to `show_error_dialog()` (combining with `exception` traceback when both are provided) so `main_window_workflow.on_worker_failed()` no longer raises `TypeError` on worker failure; added `errors="replace"` when reading log excerpts.

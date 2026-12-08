@@ -6,6 +6,22 @@
 
 ## Completed
 
+### Task: Fix unparented layer-loading timers and closeEvent cleanup in MainWindow
+- **Completed**: 2026-12-08
+- **Problem / Root Cause**:
+  - `MainWindow._load_registered_layers()` (`src/valis_workstation/main_window.py`) scheduled unparented `QtCore.QTimer.singleShot` callbacks for `_load_next()` and empty-folder progress dialog dismissal, and `MainWindow.showEvent()` used an unparented `QTimer.singleShot` for `_adapt_toolbars_to_width()`. Closing `MainWindow` mid-load cleared `self._viewer = None` while queued callbacks remained active, risking post-close `AttributeError` or `RuntimeError`.
+  - `MainWindow.closeEvent()` also left `StatusDock._timing_timer` active and called `QtWidgets.QMessageBox.question()` without a headless guard when `ui/confirm_close` was enabled.
+- **Solution & Code Changes**:
+  - `src/valis_workstation/main_window.py`:
+    - Added `_is_headless()` helper and guarded `ui/confirm_close` `QMessageBox.question` in `closeEvent()`.
+    - Replaced unparented `QTimer.singleShot` calls with parented single-shot `QTimer(self)` instances (`_layer_load_timer`, `_layer_progress_close_timer`, `_toolbar_adapt_timer`), tracked `_closing` and `_layer_load_generation`, and added `_cancel_layer_loading()` and `_stop_window_timers()` invoked on `closeEvent()`.
+  - `tests/test_main_window_lifecycle.py`:
+    - Added regression tests covering mid-load close safety, empty-folder progress timer cancellation, timer cleanup on `close()`, and headless `confirm_close` bypass.
+- **Test Results & Verification Evidence**:
+  - `python -m ruff check src/valis_workstation/main_window.py tests/test_main_window_lifecycle.py --select F821,F822,F823,E9,F63,F7,B023,F401,F841`: 0 errors (`All checks passed!`).
+  - `QT_QPA_PLATFORM=offscreen python -m pytest tests/ -q --tb=short`: 659 passed in 45.44s, 0 errors.
+- **Status**: Completed
+
 ### Task: Fix on_worker_failed TypeError crash in show_error_dialog and stop StatusDock timing on failure
 - **Completed**: 2026-12-05
 - **Problem / Root Cause**: `main_window_workflow.on_worker_failed()` (`src/valis_workstation/ui/main_window_workflow.py`) invoked `show_error_dialog(..., technical_details=technical_details, ...)` when registration failed, but `show_error_dialog()` (`src/valis_workstation/ui/dialogs/error_detail_dialog.py`) only accepted `(parent, error_message, exception=None, log_file=None)`, raising `TypeError` instead of displaying `ErrorDetailDialog`. Additionally, `StatusDock.set_stage()` (`src/valis_workstation/ui/status_dock.py`) left `_run_started_at` active on `Failed` and `Cancelled` stages, causing the 1 s timer to keep advancing the elapsed/ETA readout after failure.
