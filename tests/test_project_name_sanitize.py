@@ -65,3 +65,15 @@ def test_properties_dock_config_uses_sanitizer(qtbot):
 )
 def test_reserved_device_names_with_extension(raw, expected):
     assert sanitize_project_name(raw) == expected
+
+
+def test_dock_names_reserved_device_with_extension(qtbot):
+    from valis_workstation.ui.properties_dock import PropertiesDock
+
+    dock = PropertiesDock(simple_elastix_available=True)
+    qtbot.addWidget(dock)
+    dock._project_name.setText("NUL.v2")
+    assert "reserved system name" in dock._project_name.toolTip()
+    assert "border: 2px solid red" in dock._project_name.styleSheet()
+    dock._project_name.setText("console.v2")
+    assert dock._project_name.styleSheet() == ""

@@ -24,6 +24,11 @@ RESERVED_NAMES = {
 DEFAULT_PROJECT_NAME = "New Project"
 
 
+def is_reserved_device_name(name: str) -> bool:
+    """True when Windows would treat ``name`` as a device (``NUL``, ``con.txt``)."""
+    return name.strip().split(".", 1)[0].rstrip().upper() in RESERVED_NAMES
+
+
 def sanitize_project_name(text: str) -> str:
     """Return a safe single-folder name for ``output/<project_name>/``.
 
@@ -39,7 +44,7 @@ def sanitize_project_name(text: str) -> str:
         name = DEFAULT_PROJECT_NAME
     # Windows treats "NUL.v2" like "NUL": the device name is whatever precedes
     # the first dot, ignoring trailing spaces.
-    if name.split(".", 1)[0].rstrip().upper() in RESERVED_NAMES:
+    if is_reserved_device_name(name):
         name = f"{name}_project"
     return name
 
