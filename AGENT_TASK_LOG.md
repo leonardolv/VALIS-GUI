@@ -6,6 +6,12 @@ work this file; always append, never overwrite another agent's entries.
 
 ## Completed
 
+### 2026-12-09 UTC - Project-name field gave the wrong message for "NUL.v2"
+Status: **done** (Claude)
+- Root cause: after the sanitizer learned that `NUL.v2` is a reserved device name, the Properties dock still tested only the exact name, so such a name fell through to the "cannot end with a dot or space" tooltip, which is false.
+- Solution: new `validation.is_reserved_device_name` is the single check used by both the sanitizer and the dock tooltip.
+- Validation: new dock test in `tests/test_project_name_sanitize.py`; 38 passed offscreen; ruff count unchanged.
+
 ### 2026-12-07 UTC - Project names like "NUL.v2" were accepted as folder names
 Status: **done** (Claude)
 - Root cause: `sanitize_project_name` compared the whole name with the reserved device list, but Windows treats `NUL.v2` / `con.txt` as the device too (name before the first dot), so such a project could not create its `output/<name>/` folder.

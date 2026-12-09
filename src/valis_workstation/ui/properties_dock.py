@@ -13,7 +13,7 @@ from valis_workstation.layout_constants import GRID_SPACING
 from valis_workstation.models.config import Config
 from valis_workstation.ui.icons import load_icon
 from valis_workstation.utils.validation import (
-    RESERVED_NAMES,
+    is_reserved_device_name,
     is_valid_project_name,
     sanitize_project_name,
 )
@@ -686,7 +686,7 @@ class PropertiesDock(QtWidgets.QDockWidget):
         elif re.search(r'[<>:"/\\|?*]', text):
             self._project_name.setStyleSheet("QLineEdit { border: 2px solid red; }")
             self._project_name.setToolTip('Invalid characters: < > : " / \\ | ? *')
-        elif text.strip().upper() in RESERVED_NAMES:
+        elif is_reserved_device_name(text):
             self._project_name.setStyleSheet("QLineEdit { border: 2px solid red; }")
             self._project_name.setToolTip(f"'{text}' is a reserved system name")
         elif not is_valid_project_name(text):
