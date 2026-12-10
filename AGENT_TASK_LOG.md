@@ -6,6 +6,12 @@ work this file; always append, never overwrite another agent's entries.
 
 ## Completed
 
+### 2026-12-10 UTC - Project names with control characters were accepted as folder names
+Status: **done** (Claude)
+- Root cause: `sanitize_project_name` only replaced `<>:"/\|?*`; a name pasted with an interior tab, newline or NUL kept it, which Windows rejects in folder names (output folder creation fails).
+- Solution: the invalid-character pattern now also covers `\x00-\x1f` and `\x7f`.
+- Validation: 4 new parametrized cases in `tests/test_project_name_sanitize.py`; sanitizer tests pass (dock test needs Qt, absent here).
+
 ### 2026-12-09 UTC - Project-name field gave the wrong message for "NUL.v2"
 Status: **done** (Claude)
 - Root cause: after the sanitizer learned that `NUL.v2` is a reserved device name, the Properties dock still tested only the exact name, so such a name fell through to the "cannot end with a dot or space" tooltip, which is false.
