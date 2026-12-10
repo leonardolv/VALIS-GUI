@@ -12,7 +12,7 @@ from valis_workstation.constants import has_supported_extension
 logger = logging.getLogger(__name__)
 
 
-_INVALID_NAME_CHARS = re.compile(r'[<>:"/\\|?*]')
+_INVALID_NAME_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f\x7f]')
 RESERVED_NAMES = {
     "CON",
     "PRN",
@@ -32,7 +32,8 @@ def is_reserved_device_name(name: str) -> bool:
 def sanitize_project_name(text: str) -> str:
     """Return a safe single-folder name for ``output/<project_name>/``.
 
-    Replaces characters Windows forbids, drops trailing dots and spaces (the
+    Replaces characters Windows forbids (including control characters such as
+    a pasted tab or newline), drops trailing dots and spaces (the
     OS strips them silently, so "x." and "x" would share a folder), and
     refuses names made only of dots: ``".."`` would send the results to the
     parent of ``output/``. Empty results fall back to the default name and
