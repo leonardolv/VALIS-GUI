@@ -277,3 +277,18 @@ def has_supported_extension(path: str | Path) -> bool:
     """
     suffix_target = str(path).lower()
     return any(suffix_target.endswith(ext) for ext in SUPPORTED_EXTENSIONS)
+
+
+def valis_slide_name(path: str | Path) -> str:
+    """Return the name VALIS gives a slide: the file name minus its format.
+
+    VALIS strips the longest readable extension, so ``HE.ome.tiff`` is named
+    ``HE`` (not ``HE.ome``, which is ``Path.stem``) and clashes with
+    ``HE.tif``. Files with no supported extension fall back to the stem.
+    """
+    name = Path(path).name
+    lower = name.lower()
+    matches = [ext for ext in SUPPORTED_EXTENSIONS if lower.endswith(ext)]
+    if not matches:
+        return Path(path).stem
+    return name[: -len(max(matches, key=len))]

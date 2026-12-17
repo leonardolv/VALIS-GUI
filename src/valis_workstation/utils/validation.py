@@ -7,7 +7,7 @@ import re
 import shutil
 from pathlib import Path
 
-from valis_workstation.constants import has_supported_extension
+from valis_workstation.constants import has_supported_extension, valis_slide_name
 
 logger = logging.getLogger(__name__)
 
@@ -109,11 +109,12 @@ def validate_slides(
             f"{', '.join(f.name for f in unsupported_files[:3])}"
         )
 
-    # VALIS names slides by file stem and renames clashes (HE_0, HE_1), which
-    # changes every output file name; tell the user before they start.
+    # VALIS names slides by file name minus its format (so HE.ome.tiff is
+    # "HE", like HE.tif) and renames clashes (HE_0, HE_1), which changes
+    # every output file name; tell the user before they start.
     by_stem: dict[str, list[Path]] = {}
     for s in slides:
-        by_stem.setdefault(s.stem, []).append(s)
+        by_stem.setdefault(valis_slide_name(s), []).append(s)
     clashes = [v for v in by_stem.values() if len(v) > 1]
     if clashes:
         shown = "; ".join(" + ".join(f.name for f in v) for v in clashes[:3])
