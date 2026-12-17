@@ -150,3 +150,46 @@ class TestValidateSlidesRobustness:
         assert not result.is_valid
         assert len(result.errors) == 1
         assert "file, not a directory" in result.errors[0]
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        ("HE.ome.tiff", "HE.tif"),
+        ("HE.ome.tif", "HE.svs"),
+        ("HE.OME.TIFF", "HE.ndpi"),
+    ],
+)
+def test_compound_extension_clash_warns(tmp_path: Path, names: tuple[str, str]) -> None:
+    # VALIS names HE.ome.tiff "HE" (Path.stem gives "HE.ome"), so it clashes
+    # with HE.tif and both are renamed HE_0 / HE_1.
+    paths = [tmp_path / n for n in names]
+    for p in paths:
+        p.write_bytes(b"x")
+    r = validate_slides(paths, tmp_path / "out", min_disk_space_gb=0.0)
+    assert any("HE_0" in w for w in r.warnings)
+
+
+def test_different_names_with_ome_extension_do_not_warn(tmp_path: Path) -> None:
+    a, b = tmp_path / "HE.ome.tiff", tmp_path / "HE_ome.tif"
+    a.write_bytes(b"x")
+    b.write_bytes(b"x")
+    r = validate_slides([a, b], tmp_path / "out", min_disk_space_gb=0.0)
+    assert not any("HE_0" in w for w in r.warnings)
+
+
+@pytest.mark.parametrize(
+    ("file_name", "expected"),
+    [
+        ("HE.ome.tiff", "HE"),
+        ("HE.ome.tif", "HE"),
+        ("HE.OME.TIFF", "HE"),
+        ("HE.tif", "HE"),
+        ("sample.v2.svs", "sample.v2"),
+        ("notes.txt", "notes"),
+    ],
+)
+def test_valis_slide_name(file_name: str, expected: str) -> None:
+    from valis_workstation.constants import valis_slide_name
+
+    assert valis_slide_name(Path("/x") / file_name) == expected
