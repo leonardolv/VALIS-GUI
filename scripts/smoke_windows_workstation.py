@@ -80,9 +80,11 @@ def main() -> None:
                     image = pyvips.Image.new_from_file(str(path))
                     if not (image.width and image.height and path.stat().st_size):
                         raise RuntimeError(f"Unreadable registered image: {path.name}")
-                    print(f"Verified {path.name}: {image.width} × {image.height}", flush=True)
-                if Path(results[0]["summary_csv"]).stat().st_size == 0:
+                    print(f"Verified {path.name}: {image.width} x {image.height}", flush=True)
+                summary = Path(results[0]["summary_csv"])
+                if not summary.is_file() or summary.stat().st_size == 0:
                     raise RuntimeError("Registration summary is empty.")
+                print(f"Verified registration summary: {summary.stat().st_size} bytes", flush=True)
                 verified = True
             except Exception:
                 import traceback

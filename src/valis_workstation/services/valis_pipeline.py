@@ -410,6 +410,10 @@ def run_valis_pipeline(
             stage_callback("Feature detection and rigid alignment")
         logger.info("Starting registration process")
         rigid_registrar, non_rigid_registrar, summary_df = registrar.register()
+        if rigid_registrar is None or summary_df is None:
+            raise UserVisibleError(
+                "VALIS did not complete registration. See the run log for details."
+            )
         logger.info(
             "Registration completed - rigid: %s, non-rigid: %s",
             rigid_registrar is not None,
@@ -458,7 +462,7 @@ def run_valis_pipeline(
         try:
             for f in sorted(registered_dir.glob("*")):
                 if f.is_file():
-                    logger.info("Output: %s → %.1f MB", f.name, f.stat().st_size / 1e6)
+                    logger.info("Output: %s (%.1f MB)", f.name, f.stat().st_size / 1e6)
         except Exception:
             pass
 

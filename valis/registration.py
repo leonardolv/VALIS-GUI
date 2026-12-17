@@ -2158,13 +2158,13 @@ class Valis(object):
             self.crop = crop
 
         self.compose_non_rigid = compose_non_rigid
-        if non_rigid_registrar_cls is not None:
-            self._set_non_rigid_reg_kwargs(name=name,
-                                           non_rigid_reg_class=non_rigid_registrar_cls,
-                                           non_rigid_reg_params=non_rigid_reg_params,
-                                           reference_img_f=reference_img_f,
-                                           compose_non_rigid=compose_non_rigid,
-                                           qt_emitter=qt_emitter)
+        # Cleanup and serialization use these kwargs even for rigid-only runs.
+        self._set_non_rigid_reg_kwargs(name=name,
+                                       non_rigid_reg_class=non_rigid_registrar_cls,
+                                       non_rigid_reg_params=non_rigid_reg_params,
+                                       reference_img_f=reference_img_f,
+                                       compose_non_rigid=compose_non_rigid,
+                                       qt_emitter=qt_emitter)
 
         # Info realted to saving images to view results #
         self.mask_dict = None
