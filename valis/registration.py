@@ -2111,12 +2111,22 @@ class Valis(object):
             else:
                 fd = feature_detector_cls
 
-            if matcher.feature_detector is not None:
-                msg = (f"Replacing feature detector in {matcher.__class__.__name__} with {fd.__class__.__name__}, "
-                       f"which was previously {matcher.feature_detector.__class__.__name__}. "
-                       f"To avoid this, set `feature_detector_cls=None` when initializing the `Valis` object")
-                valtils.print_warning(msg, None)
-            matcher.feature_detector = fd
+            if matcher is DEFAULT_MATCHER:
+                # The default is LightGlue, but feature_detector_cls also
+                # accepts classical descriptors (for example VGG and ORB).
+                # Select a per-run matcher instead of mutating the default.
+                if getattr(fd, "light_glue_feature_name", None):
+                    matcher = feature_matcher.LightGlueMatcher(
+                        feature_detector=fd,
+                        match_filter_method=feature_matcher.DEFAULT_RANSAC_NAME,
+                    )
+                else:
+                    matcher = feature_matcher.Matcher(
+                        feature_detector=fd,
+                        match_filter_method=feature_matcher.DEFAULT_RANSAC_NAME,
+                    )
+            else:
+                matcher.feature_detector = fd
         else:
             fd = None
 
@@ -2148,13 +2158,13 @@ class Valis(object):
             self.crop = crop
 
         self.compose_non_rigid = compose_non_rigid
-        if non_rigid_registrar_cls is not None:
-            self._set_non_rigid_reg_kwargs(name=name,
-                                           non_rigid_reg_class=non_rigid_registrar_cls,
-                                           non_rigid_reg_params=non_rigid_reg_params,
-                                           reference_img_f=reference_img_f,
-                                           compose_non_rigid=compose_non_rigid,
-                                           qt_emitter=qt_emitter)
+        # Cleanup and serialization use these kwargs even for rigid-only runs.
+        self._set_non_rigid_reg_kwargs(name=name,
+                                       non_rigid_reg_class=non_rigid_registrar_cls,
+                                       non_rigid_reg_params=non_rigid_reg_params,
+                                       reference_img_f=reference_img_f,
+                                       compose_non_rigid=compose_non_rigid,
+                                       qt_emitter=qt_emitter)
 
         # Info realted to saving images to view results #
         self.mask_dict = None

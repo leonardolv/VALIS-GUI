@@ -1,47 +1,33 @@
-# VALIS Workstation - Quick Start Guide
+# VALIS Workstation Quick Start
 
-**Get up and running in 5 minutes!**
+## Windows installation
 
----
+Use **64-bit Python 3.11**, Git, and a **64-bit Java 17 JDK**. In a new PowerShell window, `java -version` should report version 17. If it does not, install a Java 17 JDK and set `JAVA_HOME` to its install directory. The first setup needs internet access to install packages; some slide readers also download Java components on first use.
 
-## 🚀 Installation (2 minutes)
-
-### Option 1: Quick Install
-
-```bash
-# Clone the repository
-git clone https://github.com/leonardolv/VALIS-GUI.git
+```powershell
+git clone --depth 1 https://github.com/leonardolv/VALIS-GUI.git
 cd VALIS-GUI
-
-# Install dependencies
-pip install -r requirements.txt
-
-# Run the application
-python run_valis_workstation.py
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.7.1 torchvision==0.22.1
+.\.venv\Scripts\python.exe -m pip install -r requirements-windows.txt
+.\.venv\Scripts\python.exe -m pip check
+$env:QT_API = "pyside6"
+.\.venv\Scripts\python.exe run_valis_workstation.py
 ```
 
-### Option 2: With Virtual Environment (Recommended)
+This installs the registration engine from this checkout, the desktop GUI and a Windows libvips wheel. It leaves your system Python unchanged. No PowerShell activation scripts, CUDA toolkit or separate libvips download are needed for this path. Make sure the project and temporary/output drives have several GB free.
 
-```bash
-# Create virtual environment
-python -m venv venv
+For the reproducible two-slide smoke check, close the GUI and run:
 
-# Activate (Windows)
-venv\Scripts\activate
-
-# Activate (macOS/Linux)
-source venv/bin/activate
-
-# Install dependencies
-pip install -r requirements.txt
-
-# Run
-python run_valis_workstation.py
+```powershell
+.\.venv\Scripts\python.exe scripts/smoke_windows_workstation.py
 ```
 
----
+The check opens the real window offscreen, runs the same registration worker as the app on `ihc_1.ome.tiff` and `ihc_2.ome.tiff`, confirms that both output images are readable and verifies a nonempty summary. It uses a temporary output folder and does not change your real first-run preferences. It exercises CPU rigid registration only.
 
-## 📋 Basic Workflow (3 minutes)
+For other platforms, see the [VALIS installation documentation](https://valis.readthedocs.io/en/latest/) for system requirements and the [Workstation guide](README_VALIS_WORKSTATION.md) for GUI usage.
+
+## Basic workflow
 
 ### Step 1: Open Slides
 
@@ -107,7 +93,7 @@ Files are in OME-TIFF format, readable by:
 | "SimpleElastix not found" | Use rigid-only registration (still works!) |
 | Out of memory | Reduce "Working resolution" to 1024 |
 | Slow performance | Uncheck "Non-rigid registration" |
-| App won't start | Check Python version: `python --version` (need 3.9+) |
+| App won't start on Windows | Run `.\.venv\Scripts\python.exe -m pip check` and confirm you used 64-bit Python 3.11. |
 
 ---
 
@@ -120,7 +106,7 @@ Files are in OME-TIFF format, readable by:
 
 ---
 
-## 🏃 Example: Registering IHC Slides
+## Manual example: registering the bundled IHC slides
 
 ```bash
 # 1. Start app

@@ -1,3 +1,8 @@
+VALIS Workstation desktop app
+-----------------------------
+
+For a clean Windows install, start with the `Windows quick start <QUICK_START.md#windows-installation>`_. It covers installing the app and registering two bundled sample slides. See the `Workstation guide <README_VALIS_WORKSTATION.md>`_ for the desktop features. The upstream VALIS library documentation follows below.
+
 
 |docs| |CI| |pypi|
 

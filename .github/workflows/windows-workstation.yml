@@ -1,0 +1,68 @@
+name: Windows workstation smoke
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/windows-workstation.yml"
+      - "requirements-windows.txt"
+      - "pyproject.toml"
+      - "run_valis_workstation.py"
+      - "src/valis_workstation/**"
+      - "valis/**"
+      - "scripts/smoke_windows_workstation.py"
+      - "examples/example_datasets/ihc/ihc_[12].ome.tiff"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-workstation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  clean-install:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+      QT_API: pyside6
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /pyproject.toml
+            /requirements-windows.txt
+            /run_valis_workstation.py
+            /src/
+            /valis/
+            /scripts/smoke_windows_workstation.py
+            /examples/example_datasets/ihc/ihc_1.ome.tiff
+            /examples/example_datasets/ihc/ihc_2.ome.tiff
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          architecture: x64
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install into a clean environment
+        shell: pwsh
+        run: |
+          python -m venv .venv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\.venv\Scripts\python.exe -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.7.1 torchvision==0.22.1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\.venv\Scripts\python.exe -m pip install -r requirements-windows.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\.venv\Scripts\python.exe -m pip check
+      - name: Launch workstation and register two bundled slides
+        timeout-minutes: 8
+        shell: pwsh
+        run: .\.venv\Scripts\python.exe scripts/smoke_windows_workstation.py

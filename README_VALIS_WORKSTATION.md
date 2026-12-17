@@ -35,17 +35,9 @@ VALIS Workstation is a modern, user-friendly GUI application built on top of the
 
 ### Installation
 
-```bash
-# Clone the repository
-git clone https://github.com/leonardolv/VALIS-GUI.git
-cd VALIS-GUI
+For the supported clean Windows path, follow the [Windows Quick Start](QUICK_START.md#windows-installation). It installs the GUI, the registration backend from this checkout, and libvips in one Python 3.11 environment, and includes a two-slide verification command.
 
-# Install dependencies
-pip install -r requirements.txt
-
-# Run the application
-python run_valis_workstation.py
-```
+For Linux and macOS, follow the [VALIS installation documentation](https://valis.readthedocs.io/en/latest/) for system dependencies and install the GUI requirements separately.
 
 ### Basic Usage
 
@@ -60,14 +52,14 @@ python run_valis_workstation.py
 
 ## 📋 Requirements
 
-- **Python:** 3.9 or higher
+- **Windows quick start:** 64-bit Python 3.11 and Java 17
 - **Operating System:** Windows, macOS, or Linux
 - **RAM:** 16GB minimum, 32GB+ recommended for large slides
 - **Disk Space:** 2-3× the size of your input slides
 
 ### Dependencies
 
-Core packages (automatically installed):
+Core GUI and registration packages:
 - `PySide6` - Qt GUI framework
 - `napari[all]` - Image visualization
 - `valis-wsi` - Registration library
@@ -281,7 +273,7 @@ Tip: use **Help -> Diagnostics** and **Tools -> Export Session Bundle...** when 
 
 ## 📚 Documentation
 
-- **[Quick Start Guide](QUICK_START.md)** - Get running in 5 minutes
+- **[Quick Start Guide](QUICK_START.md)** - Windows setup and sample registration
 - **[User Manual](VALIS-GUI-Manual.html)** - Comprehensive documentation
 - **[Guided Tutorial](VALIS-GUI-Tutorial.html)** - Step-by-step workflow
 - **[VALIS Library Docs](https://valis.readthedocs.io/)** - Core library documentation
