@@ -6,6 +6,12 @@ work this file; always append, never overwrite another agent's entries.
 
 ## Completed
 
+### 2026-12-17 UTC - Slide-name clash warning missed .ome.tiff vs .tif
+Status: **done** (Claude)
+- Root cause: `validate_slides` grouped slides by `Path.stem`, but VALIS (`valtils.get_name`) strips the whole format, so `HE.ome.tiff` is named `HE` (stem: `HE.ome`). `HE.ome.tiff` + `HE.tif` were silently renamed `HE_0`/`HE_1` by VALIS with no warning.
+- Solution: new `constants.valis_slide_name` strips the longest supported extension (case-insensitive); `validate_slides` groups by it. Preview labels unchanged.
+- Validation: 10 new cases in `tests/test_validation.py` (9 fail before the fix); full suite 677 passed offscreen; ruff findings unchanged (3 pre-existing). PR: see PR #68.
+
 ### 2026-12-10 UTC - Project names with control characters were accepted as folder names
 Status: **done** (Claude)
 - Root cause: `sanitize_project_name` only replaced `<>:"/\|?*`; a name pasted with an interior tab, newline or NUL kept it, which Windows rejects in folder names (output folder creation fails).
