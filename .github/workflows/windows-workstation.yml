@@ -63,5 +63,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .\.venv\Scripts\python.exe -m pip check
       - name: Launch workstation and register two bundled slides
+        timeout-minutes: 8
         shell: pwsh
         run: .\.venv\Scripts\python.exe scripts/smoke_windows_workstation.py

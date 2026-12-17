@@ -49,7 +49,8 @@ def main() -> None:
                 if not any(w.isVisible() and isinstance(w, real_window)
                            for w in QtWidgets.QApplication.topLevelWidgets()):
                     raise RuntimeError("The workstation window did not appear.")
-                print(f"Workstation opened. libvips: {pyvips.__version__}", flush=True)
+                vips_version = ".".join(str(pyvips.version(i)) for i in range(3))
+                print(f"Workstation opened. libvips: {vips_version}", flush=True)
                 worker = ValisWorker(
                     Config(
                         project_name="Windows smoke",
