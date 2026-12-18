@@ -138,7 +138,7 @@ class RegistrationWizard(QtWidgets.QWizard):
                 feature_detector="orb", max_image_size=1024, imgs_ordered=True,
                 write_pyramid=False,
             )
-        config = replace(self._window_config, project_name=name)
+        config = replace(self._window_config, project_name=name, image_format="OME-TIFF")
         if config.reference_slide and not find_reference_slide(self._slides, config.reference_slide):
             config.reference_slide = None
         return config
@@ -190,7 +190,8 @@ class RegistrationWizard(QtWidgets.QWizard):
             f"non-rigid: {'Yes' if config.non_rigid_registration else 'No'}; "
             f"micro: {'Yes' if config.micro_registration else 'No'}; GPU: {'Yes' if config.use_gpu else 'No'}",
             f"Detector: {config.feature_detector}; maximum size: {config.max_image_size} px",
-            f"Reference: {config.reference_slide or 'Automatic'}; format: {config.image_format}",
+            f"Reference: {config.reference_slide or 'Automatic'}",
+            "Output format: OME-TIFF (the format VALIS writes)",
             "", *(f"Fix: {error}" for error in errors),
             *(f"Warning: {warning}" for warning in warnings),
         ]))

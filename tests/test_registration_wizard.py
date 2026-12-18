@@ -103,3 +103,30 @@ def test_collision_warning_requires_explicit_acknowledgment(setup, tmp_path, mon
     wizard.accept_warnings.setChecked(True)
     wizard.button(BUTTON.FinishButton).click()
     assert wizard.run_context and len(wizard.run_context["slides"]) == 3
+
+
+def test_guided_result_keeps_marker_until_outputs_are_complete(tmp_path):
+    from valis_workstation.ui.main_window_workflow import _publish_guided_result
+
+    marker = tmp_path / INCOMPLETE_MARKER
+    marker.touch()
+    summary = tmp_path / "summary.csv"
+    images = tmp_path / "registered"
+    images.mkdir()
+    result = {
+        "output_dir": tmp_path, "summary_csv": summary,
+        "registered_dir": images, "format": "OME-TIFF",
+        "slides": [{}, {}],
+    }
+    with pytest.raises(ValueError, match="summary is missing"):
+        _publish_guided_result(result, marker, 2)
+    assert marker.is_file()
+    summary.write_text("slide\nA\nB\n")
+    (images / "a.ome.tiff").write_bytes(b"fixture")
+    (images / "b.ome.tiff").touch()
+    with pytest.raises(ValueError, match="found 1"):
+        _publish_guided_result(result, marker, 2)
+    assert marker.is_file()
+    (images / "b.ome.tiff").write_bytes(b"fixture")
+    _publish_guided_result(result, marker, 2)
+    assert not marker.exists()
