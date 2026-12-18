@@ -9,6 +9,7 @@ from typing import Callable
 
 from valis_workstation.constants import compression_level_to_method
 from valis_workstation.utils.exceptions import UserVisibleError
+from valis_workstation.utils.validation import sanitize_project_name
 
 logger = logging.getLogger(__name__)
 
@@ -96,6 +97,34 @@ def _resolve_channel_colormap(
 
     colormap.update(explicit)
     return colormap
+
+
+DEFAULT_MERGED_NAME = "merged_image"
+MERGED_SUFFIX = ".ome.tiff"
+# Extensions a user may type themselves; any of them (any case) is replaced
+# by the one format the merge actually writes, rather than doubled.
+_TYPED_TIFF_SUFFIXES = (".ome.tiff", ".ome.tif", ".tiff", ".tif")
+
+
+def merged_output_file_name(text: str | None) -> str:
+    """Return a safe file name for the merged image, ending in ``.ome.tiff``.
+
+    The "Output name" field is free text, so it is cleaned before it becomes
+    a file name: a typed TIFF extension in any case (``x.OME.TIFF``,
+    ``x.tif``) is not doubled, path separators and other characters Windows
+    forbids become ``_`` (so ``../x`` or ``C:\\x`` cannot write outside the
+    output folder), reserved device names get a suffix, and an empty name
+    falls back to ``merged_image``.
+    """
+    name = (text or "").strip()
+    lower = name.lower()
+    for suffix in _TYPED_TIFF_SUFFIXES:
+        if lower.endswith(suffix):
+            name = name[: -len(suffix)]
+            break
+    if not name.strip().rstrip(". "):
+        name = DEFAULT_MERGED_NAME
+    return sanitize_project_name(name) + MERGED_SUFFIX
 
 
 def _keep_last_occurrence(
@@ -436,10 +465,7 @@ def merge_registered_slides(
         raise UserVisibleError("Merge cancelled by user")
 
     # Prepare output path
-    output_name = merge_config.get("output_name", "merged_image")
-    if not output_name.endswith(".ome.tiff"):
-        output_name += ".ome.tiff"
-
+    output_name = merged_output_file_name(merge_config.get("output_name"))
     output_file = output_path / output_name
     output_file.parent.mkdir(parents=True, exist_ok=True)
 

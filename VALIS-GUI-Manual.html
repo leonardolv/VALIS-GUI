@@ -1497,7 +1497,7 @@ Hover any setting for a plain-language explanation. <strong>Advanced Settings (o
       <li><strong>Channel Mapping table</strong> (columns Include, Slide Name, Channel Name, Color): include/exclude slides, set channel names (DAPI, CD3, …; default <code>Channel_1…</code>), assign colors. <strong>Select All</strong> / <strong>Select None</strong> flip every row.</li>
       <li><strong>Colors:</strong> Auto, Red, Green, Blue, Cyan, Magenta, Yellow, Gray, White</li>
       <li><strong>Overlap handling</strong> (used when two included slides share a channel name): Average (default), Maximum, Minimum, First, Last</li>
-      <li><strong>Output name</strong> (default <code>merged_image</code>; <code>.ome.tiff</code> is appended) - the file is written to the project's output folder</li>
+      <li><strong>Output name</strong> (default <code>merged_image</code>; <code>.ome.tiff</code> is appended; a typed <code>.tif</code>/<code>.tiff</code>/<code>.ome.tif</code> ending in any case is replaced rather than doubled, characters not allowed in file names such as <code>/</code> or <code>:</code> become <code>_</code>, and an empty name falls back to <code>merged_image</code>) - the file is always written inside the project's output folder</li>
       <li><strong>Normalize intensities</strong> (on by default): stretches each channel to a comparable range</li>
       <li><strong>Export config…</strong> saves the table as JSON</li>
     </ul>

@@ -6,6 +6,12 @@ work this file; always append, never overwrite another agent's entries.
 
 ## Completed
 
+### 2026-12-18 UTC - Merge Slides output name was used as a raw file name
+Status: **done** (Claude)
+- Root cause: `merge_registered_slides` appended `.ome.tiff` only when the text did not already end in lowercase `.ome.tiff`, then joined it to the output folder unchanged. `m.tif` became `m.tif.ome.tiff`, `m.OME.TIFF` was doubled, an empty name wrote a hidden `.ome.tiff`, and `../x` or `C:\x` wrote outside the output folder.
+- Solution: new `merge_slides.merged_output_file_name` strips a typed TIFF ending (any case), reuses `sanitize_project_name` (invalid characters incl. `/`, trailing dots, reserved device names) and falls back to `merged_image`. Manual and Tutorial updated.
+- Validation: 17 new tests in `tests/test_merge_slides_service.py` (58 passed); suite without Qt (PySide6 not installable here, libEGL missing): 336 passed, 358 Qt errors pre-existing; ruff count on touched files unchanged. PR: see PR description.
+
 ### 2026-12-17 UTC - Slide-name clash warning missed .ome.tiff vs .tif
 Status: **done** (Claude)
 - Root cause: `validate_slides` grouped slides by `Path.stem`, but VALIS (`valtils.get_name`) strips the whole format, so `HE.ome.tiff` is named `HE` (stem: `HE.ome`). `HE.ome.tiff` + `HE.tif` were silently renamed `HE_0`/`HE_1` by VALIS with no warning.
