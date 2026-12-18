@@ -76,7 +76,8 @@ class ValidationResult:
 
 
 def validate_slides(
-    slides: list[Path], output_dir: Path, min_disk_space_gb: float = 10.0
+    slides: list[Path], output_dir: Path, min_disk_space_gb: float = 10.0,
+    *, probe_output: bool = True,
 ) -> ValidationResult:
     """
     Validate slides before registration.
@@ -85,6 +86,7 @@ def validate_slides(
         slides: List of slide file paths
         output_dir: Output directory for registration results
         min_disk_space_gb: Minimum required disk space in GB
+        probe_output: Create/probe the output directory. Disable for a read-only review.
 
     Returns:
         ValidationResult with errors and warnings
@@ -188,19 +190,20 @@ def validate_slides(
     if output_dir.exists() and not output_dir.is_dir():
         errors.append("Output path exists as a file, not a directory")
 
-    # Check if output directory is writable (skipped when the path is a file:
-    # that was reported above and mkdir would only add a confusing duplicate)
-    try:
-        if output_dir.exists() and not output_dir.is_dir():
-            raise NotADirectoryError(str(output_dir))
-        output_dir.mkdir(parents=True, exist_ok=True)
-        test_file = output_dir / ".write_test"
-        test_file.touch()
-        test_file.unlink()
-    except NotADirectoryError:
-        pass  # already reported
-    except Exception as e:
-        errors.append(f"Output directory is not writable: {str(e)}")
+    if probe_output:
+        # Check if output directory is writable (skipped when the path is a file:
+        # that was reported above and mkdir would only add a confusing duplicate)
+        try:
+            if output_dir.exists() and not output_dir.is_dir():
+                raise NotADirectoryError(str(output_dir))
+            output_dir.mkdir(parents=True, exist_ok=True)
+            test_file = output_dir / ".write_test"
+            test_file.touch()
+            test_file.unlink()
+        except NotADirectoryError:
+            pass  # already reported
+        except Exception as e:
+            errors.append(f"Output directory is not writable: {str(e)}")
 
     is_valid = len(errors) == 0
     return ValidationResult(is_valid, warnings, errors)

@@ -488,6 +488,9 @@ class MainWindow(QtWidgets.QMainWindow):
             return
         self._load_slides_from_folder(Path(folder))
 
+    def _open_registration_wizard(self) -> None:
+        main_window_workflow.open_registration_wizard(self)
+
     def _start_registration(self) -> None:
         main_window_workflow.start_registration(self)
 

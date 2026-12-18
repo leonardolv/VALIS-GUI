@@ -14,10 +14,12 @@ os.environ.setdefault("QT_API", "pyside6")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "src")]
 
-from PySide6 import QtCore, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 from run_valis_workstation import main as launch
 from valis_workstation import app
 from valis_workstation.models.config import Config
+from valis_workstation.ui import main_window_workflow
+from valis_workstation.ui.dialogs.registration_wizard import INCOMPLETE_MARKER, RegistrationWizard
 from valis_workstation.workers.valis_worker import ValisWorker
 
 
@@ -27,6 +29,9 @@ def main() -> None:
     if not all(path.is_file() for path in slides):
         raise SystemExit("Both bundled IHC sample slides are required.")
 
+    guided = "--guided" in sys.argv
+    if guided:
+        sys.argv.remove("--guided")
     real_window = app.MainWindow
     errors: list[str] = []
     verified = False
@@ -41,16 +46,45 @@ def main() -> None:
         settings.setValue("first_run_completed", True)
         settings.sync()
 
+        def verify_results(result: dict) -> None:
+            import pyvips
+
+            if len(result["slides"]) != 2:
+                raise RuntimeError("The worker did not report two registered slides.")
+            output = Path(result["registered_dir"])
+            images = sorted(output.glob("*.ome.tiff"))
+            if {p.name for p in images} != {p.name for p in slides}:
+                raise RuntimeError(f"Expected two registered OME-TIFFs in {output}, got {images}")
+            for path in images:
+                image = pyvips.Image.new_from_file(str(path))
+                if not (image.width and image.height and path.stat().st_size):
+                    raise RuntimeError(f"Unreadable registered image: {path.name}")
+                print(f"Verified {path.name}: {image.width} x {image.height}", flush=True)
+            summary = Path(result["summary_csv"])
+            if not summary.is_file() or summary.stat().st_size == 0:
+                raise RuntimeError("Registration summary is empty.")
+            print(f"Verified registration summary: {summary.stat().st_size} bytes", flush=True)
+
+        def stop_with_error() -> None:
+            import traceback
+
+            errors.append(traceback.format_exc())
+            QtWidgets.QApplication.quit()
+
         def smoke_registration() -> None:
             nonlocal verified
             try:
                 import pyvips
 
-                if not any(w.isVisible() and isinstance(w, real_window)
-                           for w in QtWidgets.QApplication.topLevelWidgets()):
+                windows = [w for w in QtWidgets.QApplication.topLevelWidgets()
+                           if w.isVisible() and isinstance(w, real_window)]
+                if not windows:
                     raise RuntimeError("The workstation window did not appear.")
                 vips_version = ".".join(str(pyvips.version(i)) for i in range(3))
                 print(f"Workstation opened. libvips: {vips_version}", flush=True)
+                if guided:
+                    run_wizard(windows[0])
+                    return
                 worker = ValisWorker(
                     Config(
                         project_name="Windows smoke",
@@ -70,28 +104,61 @@ def main() -> None:
                 worker.run()
                 if errors:
                     return
-                if len(results) != 1 or len(results[0]["slides"]) != 2:
-                    raise RuntimeError("The worker did not report two registered slides.")
-                output = Path(results[0]["registered_dir"])
-                images = sorted(output.glob("*.ome.tiff"))
-                if {p.name for p in images} != {p.name for p in slides}:
-                    raise RuntimeError(f"Expected two registered OME-TIFFs in {output}, got {images}")
-                for path in images:
-                    image = pyvips.Image.new_from_file(str(path))
-                    if not (image.width and image.height and path.stat().st_size):
-                        raise RuntimeError(f"Unreadable registered image: {path.name}")
-                    print(f"Verified {path.name}: {image.width} x {image.height}", flush=True)
-                summary = Path(results[0]["summary_csv"])
-                if not summary.is_file() or summary.stat().st_size == 0:
-                    raise RuntimeError("Registration summary is empty.")
-                print(f"Verified registration summary: {summary.stat().st_size} bytes", flush=True)
+                if len(results) != 1:
+                    raise RuntimeError("The registration worker did not complete.")
+                verify_results(results[0])
                 verified = True
             except Exception:
-                import traceback
-
-                errors.append(traceback.format_exc())
+                stop_with_error()
             finally:
-                QtWidgets.QApplication.quit()
+                if not guided:
+                    QtWidgets.QApplication.quit()
+
+        def run_wizard(window) -> None:
+            action = window.findChild(QtGui.QAction, "registerSlideSetAction")
+            if action is None or not action.isEnabled():
+                raise RuntimeError("The guided registration action is unavailable.")
+            action.trigger()
+            wizard = window.findChild(RegistrationWizard, "registerSlideSetWizard")
+            if wizard is None or not wizard.isVisible():
+                raise RuntimeError("The registration wizard did not open.")
+            buttons = QtWidgets.QWizard.WizardButton
+            wizard.sample_button.click()
+            chooser = wizard.findChild(QtWidgets.QPushButton, "guidedRegistrationChooseDestination")
+            with patch.object(QtWidgets.QFileDialog, "getExistingDirectory", return_value=tmp):
+                chooser.click()
+            wizard.button(buttons.NextButton).click()
+            if "Bundled example (CPU rigid)" not in wizard.summary.toPlainText():
+                raise RuntimeError("The wizard did not select the CPU rigid example.")
+            destination = tmp_path / "IHC Example"
+            if destination.exists() or window.project_dock.slides():
+                raise RuntimeError("Preview changed project state or wrote to the destination.")
+            wizard.button(buttons.FinishButton).click()
+            if not (destination / INCOMPLETE_MARKER).is_file() or window._worker_thread is None:
+                raise RuntimeError(wizard.review_status.text() or "Wizard did not start registration.")
+            print("Registration started from the wizard.", flush=True)
+
+            def wait_for_result() -> None:
+                nonlocal verified
+                if window._worker_thread is not None:
+                    QtCore.QTimer.singleShot(100, wait_for_result)
+                    return
+                try:
+                    if errors:
+                        raise RuntimeError("The guided worker reported an error.")
+                    result = window._last_result
+                    if not result or Path(result["output_dir"]) != destination:
+                        raise RuntimeError("The guided run did not reach the Review step.")
+                    verify_results(result)
+                    if (destination / INCOMPLETE_MARKER).exists():
+                        raise RuntimeError("The completed output is still marked as incomplete.")
+                    verified = True
+                except Exception:
+                    stop_with_error()
+                finally:
+                    QtWidgets.QApplication.quit()
+
+            QtCore.QTimer.singleShot(100, wait_for_result)
 
         def create_window(*args, **kwargs):
             window = real_window(*args, **kwargs)
@@ -99,7 +166,13 @@ def main() -> None:
             QtCore.QTimer.singleShot(1500, smoke_registration)
             return window
 
-        with patch.object(app, "MainWindow", side_effect=create_window):
+        with (
+            patch.object(app, "MainWindow", side_effect=create_window),
+            patch.object(QtWidgets.QMessageBox, "information"),
+            patch.object(main_window_workflow, "show_error_dialog",
+                         side_effect=lambda window, message, **kwargs: errors.append(
+                             f"{message}\n{kwargs.get('technical_details', '')}")),
+        ):
             status = launch()
         if errors or not verified or status:
             raise SystemExit("\n".join(errors) or f"Smoke test did not finish (exit {status}).")

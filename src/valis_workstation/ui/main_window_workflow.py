@@ -8,6 +8,7 @@ from PySide6 import QtCore, QtWidgets
 
 from valis_workstation.models.config import Config
 from valis_workstation.ui.dialogs.error_detail_dialog import show_error_dialog
+from valis_workstation.ui.dialogs.registration_wizard import INCOMPLETE_MARKER, RegistrationWizard
 from valis_workstation.utils.validation import validate_slides, log_validation_result
 from valis_workstation.workers.valis_worker import ValisWorker
 
@@ -17,7 +18,32 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+def open_registration_wizard(window: MainWindow) -> None:
+    if getattr(window, "_worker_thread", None) is not None:
+        return
+    wizard = RegistrationWizard(
+        window,
+        slides=window._project_dock.slides(),
+        config=window._properties_dock.config(),
+        output_root=window._repo_root / "output",
+        sample_dir=window._repo_root / "examples" / "example_datasets" / "ihc",
+    )
+    wizard.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose)
+
+    def start_guided_run() -> None:
+        context = wizard.run_context
+        if context is not None:
+            # Guided runs never resume into an incomplete destination.
+            window._last_run_context = None
+            start_registration_from_context(window, context)
+
+    wizard.accepted.connect(start_guided_run)
+    wizard.open()
+
+
 def start_registration(window: MainWindow) -> None:
+    if getattr(window, "_worker_thread", None) is not None:
+        return
     slides = window._project_dock.slides()
     if not slides:
         QtWidgets.QMessageBox.warning(window, "VALIS", "No slides to register.")
@@ -83,6 +109,8 @@ def start_registration_from_context(window: MainWindow, context: dict) -> None:
     config: Config = context["config"]
     output_dir: Path = context["output_dir"]
 
+    window._guided_output_marker = output_dir / INCOMPLETE_MARKER if context.get("guided") else None
+    window._guided_slide_count = len(slides)
     window._status_bar.showMessage(f"Starting registration of {len(slides)} slides...")
     window._set_workflow_step("Register")
     window._set_registration_running(True)
@@ -134,6 +162,7 @@ def cleanup_worker(window: MainWindow) -> None:
     window._set_registration_running(False)
     window._worker_thread = None
     window._worker = None
+    window._guided_output_marker = None
 
 
 def request_cancellation(window: MainWindow) -> None:
@@ -263,7 +292,36 @@ def safe_total_size_bytes(slides: list[Path]) -> tuple[int, bool]:
     return total, has_missing
 
 
+def _publish_guided_result(result: dict, marker: Path, expected_count: int) -> None:
+    """Only clear the incomplete marker after verifying the output set."""
+    destination = marker.parent.resolve()
+    output_dir = Path(result["output_dir"]).resolve()
+    summary = Path(result["summary_csv"]).resolve()
+    registered_dir = Path(result["registered_dir"]).resolve()
+    if output_dir != destination or summary.parent != destination or registered_dir.parent != destination:
+        raise ValueError("Registration reported outputs outside its destination.")
+    if not summary.is_file() or not summary.stat().st_size:
+        raise ValueError("The registration summary is missing or empty.")
+    if len(result["slides"]) != expected_count:
+        raise ValueError("Registration did not report all selected slides.")
+    # The backend always produces OME-TIFF, independent of the legacy UI setting.
+    images = [
+        path for path in registered_dir.iterdir()
+        if path.name.lower().endswith(".ome.tiff") and path.is_file() and path.stat().st_size
+    ]
+    if len(images) != expected_count:
+        raise ValueError(f"Expected {expected_count} registered images, found {len(images)}.")
+    marker.unlink()
+
+
 def on_worker_finished(window: MainWindow, result: dict) -> None:
+    marker = getattr(window, "_guided_output_marker", None)
+    if marker is not None:
+        try:
+            _publish_guided_result(result, marker, window._guided_slide_count)
+        except (OSError, KeyError, TypeError, ValueError) as exc:
+            on_worker_failed(window, f"Could not verify the guided registration outputs: {exc}")
+            return
     logger.info("Registration completed")
     window._status_dock.set_progress(100)
     window._status_dock.set_stage("Complete")
