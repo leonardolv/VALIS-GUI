@@ -1120,7 +1120,82 @@ class MainWindow(QtWidgets.QMainWindow):
             if slides:
                 self._current_slide_folder = folder
                 self._project_dock.set_slides(slides)
-                sel…796 tokens truncated…=thumbnail_size
+                self._add_to_recent_folders(str(folder))
+                self._set_workflow_step("Configure")
+
+                # Update reference slide list in properties dock
+                display_names = slide_display_names(slides)
+                slide_names = [display_names[s] for s in slides]
+                self._properties_dock.update_reference_slide_list(slide_names)
+
+                # Update slide preview dock with real thumbnails (parallel loading)
+                overlay.set_stage("Thumbnail")
+                overlay.set_message(f"Generating thumbnails for {len(slides)} slides…")
+                QtWidgets.QApplication.processEvents()
+                self._slide_preview_dock.clear()
+                self._load_thumbnails_parallel(slides, overlay)
+                overlay.set_progress(100)
+
+                # Auto-load associated config if one was linked to this folder.
+                linked_cfg = self._get_recent_folder_config(folder)
+                if linked_cfg and linked_cfg.exists():
+                    self._load_config_from_path(linked_cfg)
+
+                logger.info("Loaded %d slides from %s", len(slides), folder.name)
+                self._status_bar.showMessage(
+                    f"Loaded {len(slides)} slides from {folder.name}"
+                )
+                self._update_left_tab_titles()
+            else:
+                QtWidgets.QMessageBox.warning(
+                    self,
+                    "No Slides Found",
+                    f"No supported slide images found in {folder.name}",
+                )
+        except Exception as e:
+            logger.exception("Failed to load slides from %s", folder)
+            QtWidgets.QMessageBox.critical(
+                self, "Error", f"Failed to load slides from {folder.name}:\n{str(e)}"
+            )
+        finally:
+            overlay.dismiss()
+
+    def _load_thumbnails_parallel(
+        self, slides: list[Path], overlay: LoadingOverlay | None = None
+    ) -> None:
+        """Load thumbnails in parallel using thread pool.
+
+        Parameters
+        ----------
+        slides : list[Path]
+            List of slide file paths to generate thumbnails for
+        overlay : LoadingOverlay | None
+            Optional overlay to update with progress messages
+        """
+        import concurrent.futures
+
+        from valis_workstation.services.thumbnail_generator import generate_thumbnail
+
+        total_slides = len(slides)
+        completed = 0
+        started_at = time.time()
+
+        # Update status bar
+        self._status_bar.showMessage(f"Generating thumbnails: 0/{total_slides}")
+
+        thumbnail_size = QtCore.QSettings("VALIS", "Workstation").value(
+            "ui/default_thumbnail_size", 512, type=int
+        )
+
+        display_names = slide_display_names(slides)
+
+        def generate_and_update(
+            slide_path: Path,
+        ) -> tuple[str, QtGui.QPixmap | None, dict]:
+            """Generate thumbnail and return results."""
+            try:
+                thumbnail, metadata = generate_thumbnail(
+                    slide_path, max_size=thumbnail_size
                 )
                 return display_names[slide_path], thumbnail, metadata
             except Exception as e:
