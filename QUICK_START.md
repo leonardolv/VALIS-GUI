@@ -27,6 +27,15 @@ The check opens the real window offscreen, runs the same registration worker as 
 
 For other platforms, see the [VALIS installation documentation](https://valis.readthedocs.io/en/latest/) for system requirements and the [Workstation guide](README_VALIS_WORKSTATION.md) for GUI usage.
 
+## Guided registration
+
+Choose **Register a Slide Set** in the Project panel or File menu. Start with
+the loaded slides, choose a folder, or use the bundled IHC example (CPU rigid
+registration). Review the settings, warnings, and output path, then select
+**Register**. The wizard only writes to a new folder. Cancelled or failed runs
+may leave partial files marked as incomplete. On success, use the normal
+Review tools to assess alignment and open the output folder.
+
 ## Basic workflow
 
 ### Step 1: Open Slides

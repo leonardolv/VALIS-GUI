@@ -8,6 +8,7 @@ from PySide6 import QtCore, QtWidgets
 
 from valis_workstation.models.config import Config
 from valis_workstation.ui.dialogs.error_detail_dialog import show_error_dialog
+from valis_workstation.ui.dialogs.registration_wizard import INCOMPLETE_MARKER, RegistrationWizard
 from valis_workstation.utils.validation import validate_slides, log_validation_result
 from valis_workstation.workers.valis_worker import ValisWorker
 
@@ -17,7 +18,32 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+def open_registration_wizard(window: MainWindow) -> None:
+    if getattr(window, "_worker_thread", None) is not None:
+        return
+    wizard = RegistrationWizard(
+        window,
+        slides=window._project_dock.slides(),
+        config=window._properties_dock.config(),
+        output_root=window._repo_root / "output",
+        sample_dir=window._repo_root / "examples" / "example_datasets" / "ihc",
+    )
+    wizard.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose)
+
+    def start_guided_run() -> None:
+        context = wizard.run_context
+        if context is not None:
+            # Guided runs never resume into an incomplete destination.
+            window._last_run_context = None
+            start_registration_from_context(window, context)
+
+    wizard.accepted.connect(start_guided_run)
+    wizard.open()
+
+
 def start_registration(window: MainWindow) -> None:
+    if getattr(window, "_worker_thread", None) is not None:
+        return
     slides = window._project_dock.slides()
     if not slides:
         QtWidgets.QMessageBox.warning(window, "VALIS", "No slides to register.")
@@ -83,6 +109,7 @@ def start_registration_from_context(window: MainWindow, context: dict) -> None:
     config: Config = context["config"]
     output_dir: Path = context["output_dir"]
 
+    window._guided_output_marker = output_dir / INCOMPLETE_MARKER if context.get("guided") else None
     window._status_bar.showMessage(f"Starting registration of {len(slides)} slides...")
     window._set_workflow_step("Register")
     window._set_registration_running(True)
@@ -134,6 +161,7 @@ def cleanup_worker(window: MainWindow) -> None:
     window._set_registration_running(False)
     window._worker_thread = None
     window._worker = None
+    window._guided_output_marker = None
 
 
 def request_cancellation(window: MainWindow) -> None:
@@ -265,6 +293,12 @@ def safe_total_size_bytes(slides: list[Path]) -> tuple[int, bool]:
 
 def on_worker_finished(window: MainWindow, result: dict) -> None:
     logger.info("Registration completed")
+    marker = getattr(window, "_guided_output_marker", None)
+    if marker is not None:
+        try:
+            marker.unlink()
+        except OSError:
+            logger.warning("Could not remove incomplete marker: %s", marker, exc_info=True)
     window._status_dock.set_progress(100)
     window._status_dock.set_stage("Complete")
     window._last_result = result
