@@ -1209,3 +1209,54 @@ class TestMergedOutputFileName:
         assert result.name == ".._escaped.ome.tiff"
         kwargs = registrar.warp_and_merge_slides.call_args.kwargs
         assert kwargs["dst_f"] == str(result)
+
+
+class TestExistingOutputGuard:
+    def test_exists_and_unique_name(self, tmp_path):
+        from valis_workstation.services.merge_slides import (
+            merged_output_exists,
+            unique_merged_output_name,
+        )
+
+        assert not merged_output_exists(tmp_path, "m")
+        assert unique_merged_output_name(tmp_path, "m") == "m"
+        (tmp_path / "m.ome.tiff").write_bytes(b"x")
+        assert merged_output_exists(tmp_path, "m.tif")
+        assert unique_merged_output_name(tmp_path, "m") == "m_2"
+        (tmp_path / "m_2.ome.tiff").write_bytes(b"x")
+        assert unique_merged_output_name(tmp_path, "m") == "m_3"
+
+    def test_dialog_guard_choices(self, tmp_path):
+        import os
+
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6 import QtWidgets
+
+        from valis_workstation.ui.dialogs.merge_slides_dialog import MergeSlidesDialog
+
+        _app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        (tmp_path / "merged_image.ome.tiff").write_bytes(b"x")
+        calls = []
+
+        def make(choice):
+            return MergeSlidesDialog(
+                ["a", "b"],
+                output_dir=tmp_path,
+                confirm_overwrite=lambda n: calls.append(n) or choice,
+            )
+
+        d = make("cancel")
+        d.accept()
+        assert d.result() == 0 and calls == ["merged_image.ome.tiff"]
+        d = make("rename")
+        d.accept()
+        assert d.result() == 0 and d.output_image_name() == "merged_image_2"
+        d.accept()  # new name is free: no further prompt
+        assert d.result() == 1 and len(calls) == 2
+        d = make("overwrite")
+        d.accept()
+        assert d.result() == 1
+        d = make("cancel")
+        d.set_output_image_name("fresh")
+        d.accept()
+        assert d.result() == 1 and len(calls) == 3
