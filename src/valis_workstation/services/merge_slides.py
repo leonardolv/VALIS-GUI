@@ -127,6 +127,33 @@ def merged_output_file_name(text: str | None) -> str:
     return sanitize_project_name(name) + MERGED_SUFFIX
 
 
+def merged_output_path(output_dir: Path | str, text: str | None) -> Path:
+    """Return the file the merge would write for ``text`` inside ``output_dir``."""
+    return Path(output_dir) / merged_output_file_name(text)
+
+
+def merged_output_exists(output_dir: Path | str, text: str | None) -> bool:
+    """True when a merge with this output name would replace an existing file."""
+    return merged_output_path(output_dir, text).exists()
+
+
+def unique_merged_output_name(output_dir: Path | str, text: str | None) -> str:
+    """Return an output *name* (no extension) that does not exist yet.
+
+    ``merged_image`` becomes ``merged_image_2``, ``merged_image_3``, ... when
+    ``merged_image.ome.tiff`` is already in ``output_dir``. The name is
+    returned unchanged when it is free.
+    """
+    file_name = merged_output_file_name(text)
+    base = file_name[: -len(MERGED_SUFFIX)]
+    if not (Path(output_dir) / file_name).exists():
+        return base
+    counter = 2
+    while (Path(output_dir) / f"{base}_{counter}{MERGED_SUFFIX}").exists():
+        counter += 1
+    return f"{base}_{counter}"
+
+
 def _keep_last_occurrence(
     selected_slides: list[str], channel_name_dict: dict[str, list[str]]
 ) -> list[str]:
