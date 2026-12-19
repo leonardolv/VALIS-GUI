@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import os
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Callable
 
 from PySide6 import QtCore, QtWidgets
 
@@ -20,7 +20,11 @@ class MergeSlidesDialog(QtWidgets.QDialog):
     """
 
     def __init__(
-        self, slide_names: list[str], parent: QtWidgets.QWidget | None = None
+        self,
+        slide_names: list[str],
+        parent: QtWidgets.QWidget | None = None,
+        output_dir: str | os.PathLike | None = None,
+        confirm_overwrite: Callable[[str], str] | None = None,
     ) -> None:
         """Initialize the merge slides dialog.
 
@@ -30,8 +34,16 @@ class MergeSlidesDialog(QtWidgets.QDialog):
             List of available slide names to merge
         parent : QtWidgets.QWidget | None
             Parent widget
+        output_dir : path-like | None
+            Folder the merged image is written to. When given, OK checks
+            whether the chosen name already exists there.
+        confirm_overwrite : callable | None
+            ``f(file_name) -> "overwrite" | "rename" | "cancel"``. Defaults
+            to a message box; tests inject their own so nothing blocks.
         """
         super().__init__(parent)
+        self._output_dir = output_dir
+        self._confirm_overwrite = confirm_overwrite or self._ask_overwrite
         self.setObjectName("mergeSlidesDialog")
         self.setAccessibleName("Merge Slides Dialog")
         self.setAccessibleDescription("Configure channel mapping and options for merging registered slides")
@@ -218,6 +230,45 @@ class MergeSlidesDialog(QtWidgets.QDialog):
             self._cancel_btn.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
 
         layout.addWidget(self._button_box)
+
+    def _ask_overwrite(self, file_name: str) -> str:
+        box = QtWidgets.QMessageBox(self)
+        box.setWindowTitle("Merge Slides")
+        box.setIcon(QtWidgets.QMessageBox.Warning)
+        box.setText(f"{file_name} already exists in the output folder.")
+        box.setInformativeText("Overwrite it, or use a different name?")
+        overwrite = box.addButton("Overwrite", QtWidgets.QMessageBox.DestructiveRole)
+        rename = box.addButton("Use a new name", QtWidgets.QMessageBox.AcceptRole)
+        box.addButton(QtWidgets.QMessageBox.Cancel)
+        box.setDefaultButton(rename)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked is overwrite:
+            return "overwrite"
+        if clicked is rename:
+            return "rename"
+        return "cancel"
+
+    def accept(self) -> None:
+        """Accept, first confirming before an existing output file is replaced."""
+        if self._output_dir is not None:
+            from valis_workstation.services.merge_slides import (
+                merged_output_exists,
+                merged_output_file_name,
+                unique_merged_output_name,
+            )
+
+            text = self._output_name.text()
+            if merged_output_exists(self._output_dir, text):
+                choice = self._confirm_overwrite(merged_output_file_name(text))
+                if choice == "rename":
+                    self._output_name.setText(
+                        unique_merged_output_name(self._output_dir, text)
+                    )
+                    return  # let the user see the new name, then press OK
+                if choice != "overwrite":
+                    return
+        super().accept()
 
     def _select_all(self) -> None:
         """Select all slides for merging."""

@@ -6,6 +6,12 @@ work this file; always append, never overwrite another agent's entries.
 
 ## Completed
 
+### 2026-12-18 - Merge Slides asked nothing before overwriting an existing output (Claude)
+- Status: Completed (started In Progress, same run)
+- Problem: the merged file is `<output name>.ome.tiff` in the output folder; an existing file with that name was silently replaced.
+- Fix: `services/merge_slides.py` gains `merged_output_path`, `merged_output_exists`, `unique_merged_output_name`. `MergeSlidesDialog(output_dir=, confirm_overwrite=)` overrides `accept()`: on a clash it asks Overwrite / Use a new name (fills `_2`, `_3`... and waits for OK) / Cancel. The callback is injectable, so tests never open a message box. `main_window` passes the output dir. Manual and Tutorial updated.
+- Validation: `tests/test_merge_slides_service.py` 60 passed offscreen (PySide6 loads here), includes the new service and dialog tests.
+
 ### 2026-12-18 UTC - Merge Slides output name was used as a raw file name
 Status: **done** (Claude)
 - Root cause: `merge_registered_slides` appended `.ome.tiff` only when the text did not already end in lowercase `.ome.tiff`, then joined it to the output folder unchanged. `m.tif` became `m.tif.ome.tiff`, `m.OME.TIFF` was doubled, an empty name wrote a hidden `.ome.tiff`, and `../x` or `C:\x` wrote outside the output folder.
@@ -2003,3 +2009,4 @@ path used by "Average". Validation: 41 passed in tests/test_merge_slides_service
   someone next touches that file — not claimed this run since a real,
   user-reachable bug (the "Last" duplicate-handling item above) was
   available and a better use of the same pass.
+

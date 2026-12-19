@@ -18,6 +18,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from run_valis_workstation import main as launch
 from valis_workstation import app
 from valis_workstation.models.config import Config
+from valis_workstation.services.guided_output_validation import verify_guided_outputs
 from valis_workstation.ui import main_window_workflow
 from valis_workstation.ui.dialogs.registration_wizard import INCOMPLETE_MARKER, RegistrationWizard
 from valis_workstation.workers.valis_worker import ValisWorker
@@ -49,6 +50,9 @@ def main() -> None:
         def verify_results(result: dict) -> None:
             import pyvips
 
+            destination = tmp_path / ("IHC Example" if guided else "output")
+            verify_guided_outputs(result, destination, slides, lambda: False)
+            print("Decoded sample pixels from both slides and matched the CSV rows.", flush=True)
             if len(result["slides"]) != 2:
                 raise RuntimeError("The worker did not report two registered slides.")
             output = Path(result["registered_dir"])

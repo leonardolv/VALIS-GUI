@@ -109,8 +109,8 @@ def start_registration_from_context(window: MainWindow, context: dict) -> None:
     config: Config = context["config"]
     output_dir: Path = context["output_dir"]
 
-    window._guided_output_marker = output_dir / INCOMPLETE_MARKER if context.get("guided") else None
-    window._guided_slide_count = len(slides)
+    guided = bool(context.get("guided"))
+    window._guided_output_marker = output_dir / INCOMPLETE_MARKER if guided else None
     window._status_bar.showMessage(f"Starting registration of {len(slides)} slides...")
     window._set_workflow_step("Register")
     window._set_registration_running(True)
@@ -119,7 +119,10 @@ def start_registration_from_context(window: MainWindow, context: dict) -> None:
     logger.info("Starting registration with %d slides", len(slides))
 
     window._worker_thread = QtCore.QThread(window)
-    window._worker = ValisWorker(config, slides, output_dir)
+    window._worker = (
+        ValisWorker(config, slides, output_dir, guided=True)
+        if guided else ValisWorker(config, slides, output_dir)
+    )
     window._worker.moveToThread(window._worker_thread)
 
     window._worker_thread.started.connect(window._worker.run)
@@ -167,7 +170,8 @@ def cleanup_worker(window: MainWindow) -> None:
 
 def request_cancellation(window: MainWindow) -> None:
     """Handle user request to cancel registration."""
-    if not window._worker:
+    worker = window._worker
+    if worker is None:
         return
 
     reply = QtWidgets.QMessageBox.question(
@@ -181,9 +185,9 @@ def request_cancellation(window: MainWindow) -> None:
         QtWidgets.QMessageBox.StandardButton.No,
     )
 
-    if reply == QtWidgets.QMessageBox.StandardButton.Yes:
+    if reply == QtWidgets.QMessageBox.StandardButton.Yes and window._worker is worker:
         logger.info("User requested cancellation")
-        window._worker.cancel()
+        worker.cancel()
         window._status_bar.showMessage("Canceling registration...")
 
 
@@ -194,12 +198,12 @@ def on_worker_cancelled(window: MainWindow) -> None:
     window._status_dock.set_stage("Cancelled")
     window._set_workflow_step("Configure")
     window._status_bar.showMessage("Registration cancelled", 5000)
-    QtWidgets.QMessageBox.information(
-        window,
-        "VALIS",
-        "Registration was cancelled.\n"
-        "Slides processed so far remain in the output folder.",
-    )
+    marker = getattr(window, "_guided_output_marker", None)
+    if marker is not None:
+        message = f"Registration was cancelled. Partial results are marked incomplete in:\n{marker.parent}"
+    else:
+        message = "Registration was cancelled.\nSlides processed so far remain in the output folder."
+    QtWidgets.QMessageBox.information(window, "VALIS", message)
 
 
 def confirm_registration(window: MainWindow, slides: list[Path], output_dir: Path) -> bool:
@@ -292,35 +296,18 @@ def safe_total_size_bytes(slides: list[Path]) -> tuple[int, bool]:
     return total, has_missing
 
 
-def _publish_guided_result(result: dict, marker: Path, expected_count: int) -> None:
-    """Only clear the incomplete marker after verifying the output set."""
-    destination = marker.parent.resolve()
-    output_dir = Path(result["output_dir"]).resolve()
-    summary = Path(result["summary_csv"]).resolve()
-    registered_dir = Path(result["registered_dir"]).resolve()
-    if output_dir != destination or summary.parent != destination or registered_dir.parent != destination:
-        raise ValueError("Registration reported outputs outside its destination.")
-    if not summary.is_file() or not summary.stat().st_size:
-        raise ValueError("The registration summary is missing or empty.")
-    if len(result["slides"]) != expected_count:
-        raise ValueError("Registration did not report all selected slides.")
-    # The backend always produces OME-TIFF, independent of the legacy UI setting.
-    images = [
-        path for path in registered_dir.iterdir()
-        if path.name.lower().endswith(".ome.tiff") and path.is_file() and path.stat().st_size
-    ]
-    if len(images) != expected_count:
-        raise ValueError(f"Expected {expected_count} registered images, found {len(images)}.")
-    marker.unlink()
-
-
 def on_worker_finished(window: MainWindow, result: dict) -> None:
     marker = getattr(window, "_guided_output_marker", None)
     if marker is not None:
+        # The worker already checked the files. A late cancellation may
+        # arrive while its finished signal is queued for the GUI thread.
+        if window._worker is not None and window._worker.cancellation_requested:
+            on_worker_cancelled(window)
+            return
         try:
-            _publish_guided_result(result, marker, window._guided_slide_count)
-        except (OSError, KeyError, TypeError, ValueError) as exc:
-            on_worker_failed(window, f"Could not verify the guided registration outputs: {exc}")
+            marker.unlink()
+        except OSError as exc:
+            on_worker_failed(window, f"Could not clear the incomplete marker: {exc}")
             return
     logger.info("Registration completed")
     window._status_dock.set_progress(100)

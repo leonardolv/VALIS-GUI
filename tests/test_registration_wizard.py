@@ -105,28 +105,136 @@ def test_collision_warning_requires_explicit_acknowledgment(setup, tmp_path, mon
     assert wizard.run_context and len(wizard.run_context["slides"]) == 3
 
 
-def test_guided_result_keeps_marker_until_outputs_are_complete(tmp_path):
-    from valis_workstation.ui.main_window_workflow import _publish_guided_result
+@pytest.fixture
+def guided_result(tmp_path):
+    import csv
 
-    marker = tmp_path / INCOMPLETE_MARKER
-    marker.touch()
+    inputs = [tmp_path / "input_a.tif", tmp_path / "input_b.tif"]
+    registered = tmp_path / "registered"
+    registered.mkdir()
     summary = tmp_path / "summary.csv"
-    images = tmp_path / "registered"
-    images.mkdir()
-    result = {
+    slides = [{"name": name, "src": str(path)} for name, path in zip(("A", "B"), inputs)]
+    with summary.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(["from", "filename", "to"])
+        writer.writerows((slide["name"], slide["src"], "") for slide in slides)
+    return {
         "output_dir": tmp_path, "summary_csv": summary,
-        "registered_dir": images, "format": "OME-TIFF",
-        "slides": [{}, {}],
-    }
-    with pytest.raises(ValueError, match="summary is missing"):
-        _publish_guided_result(result, marker, 2)
-    assert marker.is_file()
-    summary.write_text("slide\nA\nB\n")
-    (images / "a.ome.tiff").write_bytes(b"fixture")
-    (images / "b.ome.tiff").touch()
-    with pytest.raises(ValueError, match="found 1"):
-        _publish_guided_result(result, marker, 2)
-    assert marker.is_file()
-    (images / "b.ome.tiff").write_bytes(b"fixture")
-    _publish_guided_result(result, marker, 2)
-    assert not marker.exists()
+        "registered_dir": registered, "slides": slides,
+    }, inputs
+
+
+def test_output_verification_requires_real_tiff_pixels(guided_result):
+    import pyvips
+
+    from valis_workstation.services.guided_output_validation import verify_guided_outputs
+    from valis_workstation.utils.exceptions import UserVisibleError
+
+    result, inputs = guided_result
+    a = result["registered_dir"] / "A.ome.tiff"
+    b = result["registered_dir"] / "B.ome.tiff"
+    pyvips.Image.black(16, 16).tiffsave(str(a))
+    b.write_bytes(b"fixture")
+    with pytest.raises(UserVisibleError, match="Could not decode registered image: B"):
+        verify_guided_outputs(result, result["output_dir"], inputs, lambda: False)
+    pyvips.Image.black(16, 16).tiffsave(str(b))
+    verify_guided_outputs(result, result["output_dir"], inputs, lambda: False)
+
+
+def test_wrong_tiff_name_is_not_accepted(guided_result):
+    from valis_workstation.services.guided_output_validation import verify_guided_outputs
+    from valis_workstation.utils.exceptions import UserVisibleError
+
+    result, inputs = guided_result
+    for name in ("A", "C"):
+        (result["registered_dir"] / f"{name}.ome.tiff").write_bytes(b"fixture")
+    with pytest.raises(UserVisibleError, match="filenames do not match"):
+        verify_guided_outputs(result, result["output_dir"], inputs, lambda: False)
+
+
+def test_nonempty_wrong_summary_is_not_accepted(guided_result):
+    from valis_workstation.services.guided_output_validation import verify_guided_outputs
+    from valis_workstation.utils.exceptions import UserVisibleError
+
+    result, inputs = guided_result
+    with result["summary_csv"].open("a", encoding="utf-8") as stream:
+        stream.write(f'A,"{inputs[0]}",\n')
+    with pytest.raises(UserVisibleError, match="duplicate slide row"):
+        verify_guided_outputs(result, result["output_dir"], inputs, lambda: False)
+
+
+@pytest.mark.parametrize("cancel", [True, False], ids=["live_cancel", "invalid_results"])
+def test_wizard_worker_never_promotes_partial_outputs(tmp_path, qtbot, monkeypatch, cancel):
+    from threading import Event
+
+    from valis_workstation.main_window import MainWindow
+    from valis_workstation.ui import main_window_workflow as workflow
+    from valis_workstation.utils.qt_logging import QtLogEmitter
+    from valis_workstation.utils.validation import ValidationResult
+    from valis_workstation.workers import valis_worker
+
+    sample_dir = tmp_path / "examples" / "example_datasets" / "ihc"
+    sample_dir.mkdir(parents=True)
+    for name in ("ihc_1.ome.tiff", "ihc_2.ome.tiff"):
+        (sample_dir / name).write_bytes(b"test slide")
+
+    worker_started = Event()
+    release_worker = Event()
+    errors = []
+    notices = []
+
+    def fake_pipeline(config, slides, dest, **kwargs):
+        (dest / "partial.dat").touch()
+        worker_started.set()
+        if not release_worker.wait(5):
+            raise RuntimeError("The test did not release the worker")
+        return {
+            "output_dir": dest, "summary_csv": dest / "summary.csv",
+            "registered_dir": dest / "registered", "slides": [],
+        }
+
+    monkeypatch.setattr(MainWindow, "_build_central_widget", lambda self: QtWidgets.QWidget(self))
+    monkeypatch.setattr(
+        "valis_workstation.ui.dialogs.registration_wizard.validate_slides", lambda *a, **k: ValidationResult(True),
+    )
+    monkeypatch.setattr(valis_worker, "run_valis_pipeline", fake_pipeline)
+    monkeypatch.setattr(workflow, "show_error_dialog", lambda window, msg, **k: errors.append(msg))
+    monkeypatch.setattr(QtWidgets.QMessageBox, "information", lambda window, title, msg: notices.append(msg))
+    monkeypatch.setattr(QtWidgets.QMessageBox, "question", lambda *a: QtWidgets.QMessageBox.StandardButton.Yes)
+
+    window = MainWindow(tmp_path, QtLogEmitter(), False)
+    qtbot.addWidget(window)
+    window.show()
+    try:
+        window.project_dock.registration_wizard_button.click()
+        wizard = window.findChild(RegistrationWizard, "registerSlideSetWizard")
+        wizard.sample_button.click()
+        wizard.button(BUTTON.NextButton).click()
+        wizard.button(BUTTON.FinishButton).click()
+        qtbot.waitUntil(worker_started.is_set)
+        assert not window.project_dock.registration_wizard_button.isEnabled()
+        if cancel:
+            window._status_dock._cancel_button.click()
+            assert window._worker.cancellation_requested
+    finally:
+        release_worker.set()
+        qtbot.waitUntil(lambda: window._worker_thread is None, timeout=6000)
+
+    destination = tmp_path / "output" / "IHC Example"
+    assert (destination / INCOMPLETE_MARKER).is_file()
+    assert window._last_result is None
+    assert window.project_dock.registration_wizard_button.isEnabled()
+    if cancel:
+        assert not errors
+        assert notices and str(destination) in notices[-1] and "incomplete" in notices[-1]
+    else:
+        assert not notices
+        assert errors and "Could not verify the guided registration outputs" in errors[-1]
+
+    window.project_dock.registration_wizard_button.click()
+    again = window.findChild(RegistrationWizard, "registerSlideSetWizard")
+    again.sample_button.click()
+    again.button(BUTTON.NextButton).click()
+    again.button(BUTTON.FinishButton).click()
+    assert "already exists" in again.review_status.text()
+    assert again.run_context is None
