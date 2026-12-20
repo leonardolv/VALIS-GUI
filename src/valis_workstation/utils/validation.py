@@ -124,6 +124,22 @@ def validate_slides(
             f"numeric suffix (for example HE_0, HE_1) in its output."
         )
 
+    # VALIS compares names case-sensitively, so A.tif and a.tif keep the names
+    # "A" and "a" - but Windows and macOS treat output files named A.* and a.*
+    # as the same file, so the second slide's results overwrite the first's.
+    by_folded: dict[str, set[str]] = {}
+    for name in by_stem:
+        by_folded.setdefault(name.casefold(), set()).add(name)
+    case_clashes = [sorted(v) for v in by_folded.values() if len(v) > 1]
+    if case_clashes:
+        shown = "; ".join(" / ".join(v) for v in case_clashes[:3])
+        warnings.append(
+            f"{len(case_clashes)} group(s) of slides differ only in upper/lower "
+            f"case ({shown}). Windows and macOS treat their output files as the "
+            f"same file, so one slide's results would overwrite the other's. "
+            f"Rename one of the slides."
+        )
+
     # Calculate total size
     existing_slides = [s for s in slides if s.exists()]
     if existing_slides:
