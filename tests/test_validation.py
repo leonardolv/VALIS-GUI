@@ -195,6 +195,19 @@ def test_valis_slide_name(file_name: str, expected: str) -> None:
     assert valis_slide_name(Path("/x") / file_name) == expected
 
 
+def test_folder_named_like_a_slide_is_an_error(tmp_path):
+    (tmp_path / "scan.tif").mkdir()
+    result = validate_slides([tmp_path / "scan.tif"], tmp_path / "out", 0.0001)
+    assert any("folders, not files" in e for e in result.errors)
+
+
+def test_duplicate_slide_path_is_reported_once_not_as_a_name_clash(tmp_path):
+    f = tmp_path / "a.tif"
+    f.write_bytes(b"x")
+    result = validate_slides([f, f], tmp_path / "out", 0.0001)
+    assert any("listed more than once" in w for w in result.warnings)
+    assert not any("share a file name" in w for w in result.warnings)
+
 def test_case_only_name_clash_warns(tmp_path: Path) -> None:
     # VALIS keeps "A" and "a" distinct, but their output files share a name on
     # case-insensitive file systems (Windows, macOS).

@@ -6,6 +6,12 @@ work this file; always append, never overwrite another agent's entries.
 
 ## Completed
 
+### 2026-12-20 UTC - Validation accepted folders named like slides and mis-reported duplicate entries
+Status: **done** (Claude)
+- Root cause: `validate_slides` only checked `exists()`, so a folder such as `scan.tif/` passed; the same path listed twice was reported as a "file name clash, VALIS will rename (HE_0, HE_1)" and its size counted twice.
+- Solution: folders are an error; duplicate paths give a plain "listed more than once" warning and are treated once. The folder check runs after the size checks so the existing stat-failure test stays meaningful.
+- Validation: 2 new tests in `tests/test_validation.py`; full suite 698 passed offscreen (PySide6 not loadable here, Qt-free tests only). PR: see PR description.
+
 ### 2026-12-20 UTC - Slides differing only in letter case overwrote each other's output
 Status: **done** (Claude)
 - Root cause: VALIS dedupes slide names case-sensitively (`A.tif` -> `A`, `a.svs` -> `a`), so no `_0`/`_1` rename happens, but on Windows/macOS the output files `A.*` and `a.*` are the same file and the later slide silently overwrote the earlier one. `validate_slides` grouped by exact name only, so nothing warned.

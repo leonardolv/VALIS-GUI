@@ -75,6 +75,13 @@ class ValidationResult:
         return len(self.errors) > 0
 
 
+def _is_folder(path: Path) -> bool:
+    try:
+        return path.is_dir()
+    except OSError:
+        return False
+
+
 def validate_slides(
     slides: list[Path], output_dir: Path, min_disk_space_gb: float = 10.0
 ) -> ValidationResult:
@@ -98,6 +105,16 @@ def validate_slides(
         errors.append(
             f"{len(missing_files)} slide file(s) not found: {', '.join(f.name for f in missing_files[:3])}"
         )
+
+    # The same file listed twice would be registered twice and counted twice
+    # below; report it plainly and treat it once.
+    unique_slides = list(dict.fromkeys(slides))
+    if len(unique_slides) < len(slides):
+        warnings.append(
+            f"{len(slides) - len(unique_slides)} slide(s) are listed more than once "
+            f"and will be treated as a single slide."
+        )
+        slides = unique_slides
 
     # Check file formats (basic check - just extension)
     unsupported_files = [
@@ -199,6 +216,14 @@ def validate_slides(
                 f"{len(large_slides)} very large slide(s) detected (>5GB). "
                 f"Registration may require significant memory and time."
             )
+
+    # A folder named like a slide (``scan.tif/``) exists but cannot be read.
+    not_files = [s for s in slides if _is_folder(s)]
+    if not_files:
+        errors.append(
+            f"{len(not_files)} slide path(s) are folders, not files: "
+            f"{', '.join(f.name for f in not_files[:3])}"
+        )
 
     # Check if output path is a file (not a directory)
     if output_dir.exists() and not output_dir.is_dir():
