@@ -12,6 +12,12 @@ Status: **done** (Claude)
 - Solution: folders are an error; duplicate paths give a plain "listed more than once" warning and are treated once. The folder check runs after the size checks so the existing stat-failure test stays meaningful.
 - Validation: 2 new tests in `tests/test_validation.py`; full suite 698 passed offscreen (PySide6 not loadable here, Qt-free tests only). PR: see PR description.
 
+### 2026-12-20 UTC - Slides differing only in letter case overwrote each other's output
+Status: **done** (Claude)
+- Root cause: VALIS dedupes slide names case-sensitively (`A.tif` -> `A`, `a.svs` -> `a`), so no `_0`/`_1` rename happens, but on Windows/macOS the output files `A.*` and `a.*` are the same file and the later slide silently overwrote the earlier one. `validate_slides` grouped by exact name only, so nothing warned.
+- Solution: `validate_slides` adds a second warning for names equal under `casefold()` (separate from the exact-clash warning, no double report). Manual updated.
+- Validation: 2 new tests in `tests/test_validation.py` (24 passed). Qt tests cannot run here (libEGL missing). PR: see PR description.
+
 ### 2026-12-18 - Merge Slides asked nothing before overwriting an existing output (Claude)
 - Status: Completed (started In Progress, same run)
 - Problem: the merged file is `<output name>.ome.tiff` in the output folder; an existing file with that name was silently replaced.
