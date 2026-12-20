@@ -193,3 +193,22 @@ def test_valis_slide_name(file_name: str, expected: str) -> None:
     from valis_workstation.constants import valis_slide_name
 
     assert valis_slide_name(Path("/x") / file_name) == expected
+
+
+def test_case_only_name_clash_warns(tmp_path: Path) -> None:
+    # VALIS keeps "A" and "a" distinct, but their output files share a name on
+    # case-insensitive file systems (Windows, macOS).
+    a, b = tmp_path / "A.tif", tmp_path / "a.svs"
+    a.write_bytes(b"x")
+    b.write_bytes(b"x")
+    r = validate_slides([a, b], tmp_path / "out", min_disk_space_gb=0.0)
+    assert any("upper/lower case" in w and "A / a" in w for w in r.warnings)
+    assert not any("HE_0" in w for w in r.warnings)
+
+
+def test_identical_case_clash_does_not_double_warn(tmp_path: Path) -> None:
+    a, b = tmp_path / "HE.tif", tmp_path / "HE.svs"
+    a.write_bytes(b"x")
+    b.write_bytes(b"x")
+    r = validate_slides([a, b], tmp_path / "out", min_disk_space_gb=0.0)
+    assert not any("upper/lower case" in w for w in r.warnings)
