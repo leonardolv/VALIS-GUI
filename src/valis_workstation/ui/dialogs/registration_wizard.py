@@ -148,6 +148,14 @@ class RegistrationWizard(QtWidgets.QWizard):
             item = QtWidgets.QListWidgetItem(path.name)
             item.setToolTip(str(path))
             self.slide_list.addItem(item)
+        # A two-slide example should not push the destination below the fold.
+        # Let larger collections retain the original expanding, scrollable list.
+        count = self.slide_list.count()
+        if count <= 3:
+            rows = sum(self.slide_list.sizeHintForRow(i) for i in range(count))
+            self.slide_list.setMaximumHeight(max(72, rows + 2 * self.slide_list.frameWidth() + 8))
+        else:
+            self.slide_list.setMaximumHeight(16777215)  # Qt's default widget limit
         self._refresh_destination()
         if len(self._slides) < 2:
             self.input_status.setText("Choose at least two slides to continue.")

@@ -163,10 +163,10 @@ def main() -> None:
                 raise RuntimeError("The registration wizard did not open.")
             buttons = QtWidgets.QWizard.WizardButton
             wizard.sample_button.click()
-            capture(wizard, "guided-choose-slides")
             chooser = wizard.findChild(QtWidgets.QPushButton, "guidedRegistrationChooseDestination")
             with patch.object(QtWidgets.QFileDialog, "getExistingDirectory", return_value=tmp):
                 chooser.click()
+            capture(wizard, "guided-choose-slides")
             wizard.button(buttons.NextButton).click()
             capture(wizard, "guided-review")
             if "Bundled example (CPU rigid)" not in wizard.summary.toPlainText():

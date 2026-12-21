@@ -2,7 +2,7 @@ import shutil
 from pathlib import Path
 
 import pytest
-from PySide6 import QtWidgets
+from PySide6 import QtCore, QtWidgets
 
 from valis_workstation.models.config import Config
 from valis_workstation.ui.dialogs.registration_wizard import INCOMPLETE_MARKER, RegistrationWizard
@@ -145,6 +145,33 @@ def test_directory_named_like_a_slide_is_rejected(setup):
     wizard.button(BUTTON.FinishButton).click()
     assert "Cannot open slide" in wizard.review_status.text()
     assert wizard.run_context is None and not output.exists()
+
+
+def test_example_destination_visible_in_compact_wizard(setup, qtbot):
+    wizard, _, _, _ = setup
+    wizard.resize(620, 480)
+    wizard.sample_button.click()
+    chooser = wizard.findChild(QtWidgets.QPushButton, "guidedRegistrationChooseDestination")
+    viewport = wizard.input_scroll.viewport()
+
+    def destination_is_visible():
+        assert wizard.input_scroll.verticalScrollBar().value() == 0
+        for widget in (wizard.output_label, chooser):
+            geometry = QtCore.QRect(widget.mapTo(viewport, QtCore.QPoint()), widget.size())
+            assert viewport.rect().contains(geometry)
+
+    qtbot.waitUntil(destination_is_visible)
+
+
+def test_larger_slide_sets_keep_scrollable_list(setup, qtbot):
+    wizard, _, _, slides = setup
+    wizard.resize(620, 480)
+    wizard._slides = slides + [slides[0].with_name(f"slide_{i}.ome.tiff") for i in range(24)]
+    wizard._refresh_slides()
+    qtbot.waitUntil(lambda: wizard.slide_list.verticalScrollBar().maximum() > 0)
+    assert wizard.slide_list.count() == 26
+    wizard.slide_list.scrollToBottom()
+    assert wizard.slide_list.verticalScrollBar().value() == wizard.slide_list.verticalScrollBar().maximum()
 
 
 def test_compact_wizard_keeps_navigation_available(setup, qtbot):

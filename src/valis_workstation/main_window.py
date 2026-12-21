@@ -738,7 +738,8 @@ class MainWindow(QtWidgets.QMainWindow):
                 )
                 if isinstance(layer_result, list):
                     for layer in layer_result:
-                        layer.name = f"Registered: {layer.name}"
+                        if not layer.name.startswith("Registered:"):
+                            layer.name = f"Registered: {layer.name}"
             except Exception:
                 logger.exception("Failed to load registered slide %s", slide_path)
 
