@@ -179,9 +179,41 @@ def main() -> None:
                 raise RuntimeError(wizard.review_status.text() or "Wizard did not start registration.")
             print("Registration started from the wizard.", flush=True)
 
+            def verify_loaded_layers(result: dict) -> None:
+                import numpy as np
+                import tifffile
+                from napari.layers import Image
+
+                if window._viewer is None:
+                    raise RuntimeError("The Review step has no image viewer.")
+                review = window._workflow_labels.get("Review")
+                if review is None or review.property("active") is not True:
+                    raise RuntimeError("The Review step is not active.")
+                if not window._result_actions or not all(a.isEnabled() for a in window._result_actions):
+                    raise RuntimeError("The Review tools are not enabled.")
+
+                registered = [layer for layer in window._viewer.layers
+                              if isinstance(layer, Image) and layer.name.startswith("Registered:")]
+                if len(registered) != len(slides):
+                    raise RuntimeError(
+                        f"Expected two registered image layers, got {[layer.name for layer in registered]}."
+                    )
+                for path in sorted(Path(result["registered_dir"]).glob("*.ome.tiff")):
+                    matches = [layer for layer in registered if layer.name.endswith(path.name)]
+                    if len(matches) != 1:
+                        raise RuntimeError(f"No unique viewer layer for {path.name}.")
+                    layer = matches[0]
+                    loaded = np.asarray(layer.data[0] if layer.multiscale else layer.data)
+                    expected = tifffile.imread(path)
+                    if loaded.size == 0 or np.min(loaded) == np.max(loaded):
+                        raise RuntimeError(f"Viewer layer is empty or uniform: {path.name}.")
+                    np.testing.assert_array_equal(loaded, expected, err_msg=path.name)
+                    print(f"Verified Review image layer: {layer.name}, {loaded.shape}, {loaded.dtype}",
+                          flush=True)
+
             def wait_for_result() -> None:
                 nonlocal verified
-                if window._worker_thread is not None:
+                if window._worker_thread is not None or window._active_layer_progress is not None:
                     QtCore.QTimer.singleShot(100, wait_for_result)
                     return
                 try:
@@ -193,6 +225,7 @@ def main() -> None:
                     verify_results(result)
                     if (destination / INCOMPLETE_MARKER).exists():
                         raise RuntimeError("The completed output is still marked as incomplete.")
+                    verify_loaded_layers(result)
                     capture(window, "guided-registration-result")
                     verified = True
                 except Exception:

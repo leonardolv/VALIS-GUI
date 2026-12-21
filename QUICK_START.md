@@ -15,7 +15,7 @@ $env:QT_API = "pyside6"
 .\.venv\Scripts\python.exe run_valis_workstation.py
 ```
 
-This installs the registration engine from this checkout, the desktop GUI and a Windows libvips wheel. It leaves your system Python unchanged. No PowerShell activation scripts, CUDA toolkit or separate libvips download are needed for this path. Make sure the project and temporary/output drives have several GB free.
+This installs the registration engine from this checkout, the desktop GUI, a Windows libvips wheel, and the LZW decoder needed to view registered OME-TIFFs. It leaves your system Python unchanged. No PowerShell activation scripts, CUDA toolkit or separate libvips download are needed for this path. Make sure the project and temporary/output drives have several GB free.
 
 For the reproducible two-slide smoke check, close the GUI and run:
 
@@ -23,7 +23,7 @@ For the reproducible two-slide smoke check, close the GUI and run:
 .\.venv\Scripts\python.exe scripts/smoke_windows_workstation.py
 ```
 
-The check opens the real window offscreen, runs the same registration worker as the app on `ihc_1.ome.tiff` and `ihc_2.ome.tiff`, confirms that both output images are readable and verifies a nonempty summary. It uses a temporary output folder and does not change your real first-run preferences. It exercises CPU rigid registration only.
+The check opens the real window offscreen, runs the same registration worker as the app on `ihc_1.ome.tiff` and `ihc_2.ome.tiff`, confirms that both output images are readable and verifies a nonempty summary. It uses a temporary output folder and does not change your real first-run preferences. It exercises CPU rigid registration only. Add `--guided` to exercise the wizard and verify that both registered images load into the workstation’s Review viewer with their decoded pixels intact.
 
 For other platforms, see the [VALIS installation documentation](https://valis.readthedocs.io/en/latest/) for system requirements and the [Workstation guide](README_VALIS_WORKSTATION.md) for GUI usage.
 
