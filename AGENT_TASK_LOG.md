@@ -6,6 +6,12 @@ work this file; always append, never overwrite another agent's entries.
 
 ## Completed
 
+### 2026-12-21 UTC - Audit: slide scan, validation, ROI export, error metrics, pipeline (nothing found)
+Status: **done** (Claude, audited, nothing changed in code)
+- Checked: `services/slide_scan.py`, `roi_export.py`, `error_metrics.py`, `valis_pipeline.py` (run path, cancel, disk checks), `utils/validation.py`, and the registration start path in `ui/main_window_workflow.py`.
+- Candidate looked at and rejected: a slide listed twice would pass the "at least 2 slides" check, but the only source of the list is `scan_slide_folder` (one folder, unique paths), so it cannot occur. `summarize_errors([])` reads as acceptable, but nothing outside tests calls it.
+- Validation: full suite 700 passed offscreen (`QT_QPA_PLATFORM=offscreen`, ~30 s).
+
 ### 2026-12-20 UTC - Validation accepted folders named like slides and mis-reported duplicate entries
 Status: **done** (Claude)
 - Root cause: `validate_slides` only checked `exists()`, so a folder such as `scan.tif/` passed; the same path listed twice was reported as a "file name clash, VALIS will rename (HE_0, HE_1)" and its size counted twice.
