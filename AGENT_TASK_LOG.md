@@ -6,6 +6,8 @@ work this file; always append, never overwrite another agent's entries.
 
 ## Completed
 
+- 2026-12-21 UTC (Claude): GUI-20261221-VA1, Merge Slides result dialogs moved to the GUI thread, with progress and cancel - see `GUI_UX_TASK_LOG.md`.
+
 ### 2026-12-21T10:35:00Z - Replace remaining QTimer.singleShot callbacks in app startup and dialogs with parented stop-on-close timers
 Status: **done** (Antigravity)
 - `src/valis_workstation/app.py` & `src/valis_workstation/main_window.py`: Replaced unparented `QTimer.singleShot(100, main_window._show_quick_tutorial)` with parented `MainWindow._quick_tutorial_timer`, `schedule_quick_tutorial()`, `_closing` guard in `_show_quick_tutorial()`, and stop-on-close cleanup in `_stop_window_timers()`.

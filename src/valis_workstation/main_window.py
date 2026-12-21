@@ -66,6 +66,7 @@ from valis_workstation.ui.splitter_utils import (
 )
 from valis_workstation.ui.status_dock import StatusDock
 from valis_workstation.utils.qt_logging import QtLogEmitter
+from valis_workstation.workers.merge_worker import MergeWorker
 from valis_workstation.workers.valis_worker import ValisWorker
 
 logger = logging.getLogger(__name__)
@@ -100,7 +101,9 @@ class MainWindow(QtWidgets.QMainWindow):
         self._worker_thread: QtCore.QThread | None = None
         self._worker: ValisWorker | None = None
         self._merge_thread: QtCore.QThread | None = None
-        self._merge_worker: QtCore.QObject | None = None
+        self._merge_worker: MergeWorker | None = None
+        self._merge_progress: QtWidgets.QProgressDialog | None = None
+        self._merge_channel_count = 0
         self._viewer = None
         self._napari_available = False
         self._last_result: dict | None = None
@@ -852,6 +855,8 @@ class MainWindow(QtWidgets.QMainWindow):
                 self._merge_thread.terminate()
                 self._merge_thread.wait(500)
 
+        self._close_merge_progress()
+
         # Cleanup napari viewer
         if self._viewer is not None:
             try:
@@ -1585,7 +1590,7 @@ class MainWindow(QtWidgets.QMainWindow):
             )
             return
 
-        if self._merge_thread and self._merge_thread.isRunning():
+        if self._merge_thread is not None:
             QtWidgets.QMessageBox.information(
                 self,
                 "Merge Slides",
@@ -1628,83 +1633,112 @@ class MainWindow(QtWidgets.QMainWindow):
                 "image_quality": config.image_quality,
             }
 
-            # Run merge in a background thread
-            from valis_workstation.services.merge_slides import merge_registered_slides
+            self._start_merge(registrar, merge_config, output_dir, save_config)
 
-            self._status_bar.showMessage(
-                f"Merging {len(merge_config['channels'])} channels...", 0
-            )
+    def _start_merge(
+        self, registrar, merge_config: dict, output_dir: Path, save_config: dict
+    ) -> None:
+        """Run the merge in a background thread with a cancellable progress box."""
+        count = len(merge_config["channels"])
+        self._merge_channel_count = count
+        self._status_bar.showMessage(f"Merging {count} channels...", 0)
 
-            self._merge_thread = QtCore.QThread(self)
+        progress = QtWidgets.QProgressDialog(
+            f"Merging {count} channels...", "Cancel", 0, 100, self
+        )
+        progress.setObjectName("mergeProgressDialog")
+        progress.setAccessibleName("Merge progress")
+        progress.setWindowTitle("Merge Slides")
+        progress.setMinimumDuration(0)
+        progress.setMinimumWidth(360)
+        # Reaching 100% must not hide the box before the result is reported.
+        progress.setAutoClose(False)
+        progress.setAutoReset(False)
+        progress.setValue(0)
+        progress.canceled.connect(self._cancel_merge)
+        self._merge_progress = progress
 
-            class _MergeWorker(QtCore.QObject):
-                finished = QtCore.Signal(object)
-                failed = QtCore.Signal(str)
+        thread = QtCore.QThread(self)
+        worker = MergeWorker(registrar, merge_config, output_dir, save_config)
+        worker.moveToThread(thread)
+        self._merge_thread = thread
+        self._merge_worker = worker
 
-                def __init__(self, registrar, merge_config, output_dir, save_config):
-                    super().__init__()
-                    self._registrar = registrar
-                    self._merge_config = merge_config
-                    self._output_dir = output_dir
-                    self._save_config = save_config
-                    self._cancel_requested = False
+        # Bound methods of this window, so Qt delivers them in the GUI thread.
+        worker.progress.connect(self._on_merge_progress)
+        for signal in (worker.finished, worker.failed, worker.cancelled):
+            signal.connect(thread.quit)
+        worker.finished.connect(self._on_merge_finished)
+        worker.failed.connect(self._on_merge_failed)
+        worker.cancelled.connect(self._on_merge_cancelled)
+        thread.finished.connect(self._cleanup_merge)
+        thread.started.connect(worker.run)
+        thread.start()
 
-                def cancel(self):
-                    self._cancel_requested = True
+    @QtCore.Slot()
+    def _cancel_merge(self) -> None:
+        if self._merge_worker is None:
+            return
+        logger.info("User requested merge cancellation")
+        self._merge_worker.cancel()
+        self._status_bar.showMessage(
+            "Cancelling merge - waiting for the current step to finish...", 0
+        )
 
-                def run(self):
-                    try:
-                        result_path = merge_registered_slides(
-                            registrar=self._registrar,
-                            merge_config=self._merge_config,
-                            output_path=self._output_dir,
-                            save_config=self._save_config,
-                            progress_callback=None,
-                            cancel_check=lambda: self._cancel_requested,
-                        )
-                        self.finished.emit(result_path)
-                    except Exception as exc:
-                        self.failed.emit(str(exc))
+    @QtCore.Slot(int)
+    def _on_merge_progress(self, value: int) -> None:
+        progress = self._merge_progress
+        if progress is not None and not progress.wasCanceled():
+            progress.setValue(value)
 
-            self._merge_worker = _MergeWorker(
-                registrar, merge_config, output_dir, save_config
-            )
-            merge_thread = self._merge_thread
-            merge_worker = self._merge_worker
-            merge_worker.moveToThread(merge_thread)
+    def _close_merge_progress(self) -> None:
+        progress, self._merge_progress = self._merge_progress, None
+        if progress is not None:
+            progress.blockSignals(True)  # closing the box is not a cancel request
+            progress.close()
+            progress.deleteLater()
 
-            def cleanup_merge_resources() -> None:
-                merge_worker.deleteLater()
-                merge_thread.deleteLater()
-                if self._merge_worker is merge_worker:
-                    self._merge_worker = None
-                if self._merge_thread is merge_thread:
-                    self._merge_thread = None
+    @QtCore.Slot(str)
+    def _on_merge_finished(self, result_path: str) -> None:
+        logger.info("Merge completed: %s", result_path)
+        self._close_merge_progress()
+        if self._closing:
+            return
+        self._status_bar.showMessage("Slides merged successfully", 5000)
+        QtWidgets.QMessageBox.information(
+            self,
+            "Merge Complete",
+            f"Successfully merged {self._merge_channel_count} channels.\n\n"
+            f"Output: {result_path}",
+        )
 
-            def on_merge_success(result_path):
-                logger.info("Merge completed: %s", result_path)
-                self._status_bar.showMessage("Slides merged successfully", 5000)
-                QtWidgets.QMessageBox.information(
-                    self,
-                    "Merge Complete",
-                    f"Successfully merged {len(merge_config['channels'])} channels.\n\n"
-                    f"Output: {result_path}",
-                )
+    @QtCore.Slot(str)
+    def _on_merge_failed(self, message: str) -> None:
+        logger.error("Merge failed: %s", message)
+        self._close_merge_progress()
+        if self._closing:
+            return
+        self._status_bar.showMessage("Merge failed", 5000)
+        QtWidgets.QMessageBox.critical(
+            self, "Merge Failed", f"Failed to merge slides:\n{message}"
+        )
 
-            def on_merge_error(msg):
-                logger.error("Merge failed: %s", msg)
-                self._status_bar.showMessage("Merge failed", 5000)
-                QtWidgets.QMessageBox.critical(
-                    self, "Merge Failed", f"Failed to merge slides:\n{msg}"
-                )
+    @QtCore.Slot()
+    def _on_merge_cancelled(self) -> None:
+        self._close_merge_progress()
+        if self._closing:
+            return
+        self._status_bar.showMessage("Merge cancelled", 5000)
 
-            merge_worker.finished.connect(on_merge_success)
-            merge_worker.failed.connect(on_merge_error)
-            merge_worker.finished.connect(merge_thread.quit)
-            merge_worker.failed.connect(merge_thread.quit)
-            merge_thread.finished.connect(cleanup_merge_resources)
-            merge_thread.started.connect(merge_worker.run)
-            merge_thread.start()
+    @QtCore.Slot()
+    def _cleanup_merge(self) -> None:
+        thread, self._merge_thread = self._merge_thread, None
+        if thread is not None:
+            thread.wait()
+            thread.deleteLater()
+        # Python owns the worker: dropping it here, once its thread has ended,
+        # is the only delete. A deleteLater() as well would free it twice.
+        self._merge_worker = None
 
     def _export_roi_crop(self) -> None:
         """Show ROI export dialog and process the crop across all registered slides."""

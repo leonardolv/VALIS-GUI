@@ -6,6 +6,20 @@
 
 ## Completed
 
+### Task GUI-20261221-VA1: Merge Slides opened its result dialog in the worker thread and had no progress or cancel
+- **Completed**: 2026-12-21 20:20 UTC
+- **Owner**: Claude (branch `claude/ecstatic-bell-5tptc0`, base `2f7ff9d`, PR open, not merged)
+- **Affected user**: someone with registered slides who runs Tools -> Merge Slides.
+- **Problem / Root Cause**: `_merge_slides()` connected the worker's `finished` and `failed` signals to plain nested functions. PySide runs those in the emitting thread, so "Merge Complete" and "Merge Failed" were created in the worker thread (Qt warned "Cannot create children for a parent that is in a different thread"), which can hang or crash the app. The merge service already supported progress and cancellation, but neither was connected to the window.
+- **Solution & Code Changes**:
+  - `src/valis_workstation/workers/merge_worker.py` (new): `MergeWorker` with `progress`, `finished`, `failed` and `cancelled` signals and a thread-safe `cancel()`.
+  - `src/valis_workstation/main_window.py`: results go to slots of the window, so dialogs open in the GUI thread. A Merge Slides progress box shows the stage and offers Cancel. Closing the window during a merge opens no dialog. The worker is deleted once, after its thread has ended.
+  - `VALIS-GUI-Manual.html` and `VALIS-GUI-Tutorial.html` (recipe C): progress, cancel and recovery.
+- **Verification** (`QT_QPA_PLATFORM=offscreen`): new `tests/test_merge_slides_run.py` (4 tests, all fail on the base; 25 repeated runs without a failure). Full suite 718 passed (base 714 passed). Screenshots checked at 1024x700 and 1600x950.
+- **Not verified**: a real merge (valis, pyvips and napari are not installed here; the merge service is replaced in the tests) and Windows. The merged pixels are not affected by this change.
+- **Known limit**: VALIS cannot be interrupted while writing the file. Closing the window still ends a merge by force after 2 seconds, which can leave an incomplete output file.
+- **Status**: Completed
+
 ### Task: Replace remaining QTimer.singleShot callbacks in app startup and dialogs with parented stop-on-close timers
 - **Completed**: 2026-12-21
 - **Problem / Root Cause**:
