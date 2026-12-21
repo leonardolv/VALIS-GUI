@@ -252,7 +252,7 @@ class PerformanceStatsDialog(QtWidgets.QDialog):
                 str(monitor.metrics.thumbnail_cache_misses)
             )
             self._thumb_generated_label.setText(
-                str(len(monitor.metrics.thumbnail_load_times))
+                str(monitor.metrics.total_thumbnails_tracked)
             )
             self._thumb_avg_time_label.setText(f"{thumb_load_time:.1f} ms")
 
@@ -273,7 +273,7 @@ class PerformanceStatsDialog(QtWidgets.QDialog):
             avg_mem = summary["memory"]["avg_mb"]
             self._mem_avg_label.setText(_mb(avg_mem))
 
-            samples = len(monitor.metrics.memory_samples)
+            samples = monitor.metrics.total_memory_samples
             self._mem_samples_label.setText(str(samples))
 
         except Exception as e:

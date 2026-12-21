@@ -29,6 +29,7 @@ from valis_workstation.services.merge_slides import (
     _normalize_channels,
     _resolve_channel_colormap,
     merge_registered_slides,
+    merged_output_file_name,
 )
 from valis_workstation.utils.exceptions import UserVisibleError
 
@@ -1152,3 +1153,110 @@ class TestMergeCompressionIsAMethodName:
         )
         kwargs = registrar.warp_and_merge_slides.call_args.kwargs
         assert kwargs["compression"] == "deflate"
+
+
+class TestMergedOutputFileName:
+    """The dialog's "Output name" is free text; it used to be appended to the
+    output folder unchanged (only a lowercase ``.ome.tiff`` was recognised),
+    so ``x.tif`` became ``x.tif.ome.tiff``, an empty name wrote a hidden
+    ``.ome.tiff`` file and ``../x`` wrote outside the output folder."""
+
+    @pytest.mark.parametrize(
+        "text, expected",
+        [
+            ("merged_image", "merged_image.ome.tiff"),
+            ("m.ome.tiff", "m.ome.tiff"),
+            ("m.OME.TIFF", "m.ome.tiff"),
+            ("m.ome.tif", "m.ome.tiff"),
+            ("m.tif", "m.ome.tiff"),
+            ("m.TIFF", "m.ome.tiff"),
+            ("  m  ", "m.ome.tiff"),
+            ("", "merged_image.ome.tiff"),
+            ("   ", "merged_image.ome.tiff"),
+            (None, "merged_image.ome.tiff"),
+            ("..", "merged_image.ome.tiff"),
+            (".ome.tiff", "merged_image.ome.tiff"),
+            ("a/b", "a_b.ome.tiff"),
+            ("../../evil", ".._.._evil.ome.tiff"),
+            ("C:\\x", "C__x.ome.tiff"),
+            ("NUL", "NUL_project.ome.tiff"),
+        ],
+    )
+    def test_cleans_the_typed_name(self, text, expected) -> None:
+        assert merged_output_file_name(text) == expected
+
+    def test_a_traversal_name_stays_inside_the_output_folder(self, tmp_path) -> None:
+        registrar = MagicMock()
+        registrar.slide_dict = {
+            "a.tiff": types.SimpleNamespace(src_f="/data/a.tiff"),
+            "b.tiff": types.SimpleNamespace(src_f="/data/b.tiff"),
+        }
+        out_dir = tmp_path / "out"
+        result = merge_registered_slides(
+            registrar=registrar,
+            merge_config={
+                "channels": [
+                    {"slide_name": "a.tiff", "channel_name": "A", "color": "Auto"},
+                    {"slide_name": "b.tiff", "channel_name": "B", "color": "Auto"},
+                ],
+                "duplicate_handling": "first",
+                "output_name": "../escaped.TIF",
+                "normalize": False,
+            },
+            output_path=out_dir,
+        )
+        assert result.parent == out_dir
+        assert result.name == ".._escaped.ome.tiff"
+        kwargs = registrar.warp_and_merge_slides.call_args.kwargs
+        assert kwargs["dst_f"] == str(result)
+
+
+class TestExistingOutputGuard:
+    def test_exists_and_unique_name(self, tmp_path):
+        from valis_workstation.services.merge_slides import (
+            merged_output_exists,
+            unique_merged_output_name,
+        )
+
+        assert not merged_output_exists(tmp_path, "m")
+        assert unique_merged_output_name(tmp_path, "m") == "m"
+        (tmp_path / "m.ome.tiff").write_bytes(b"x")
+        assert merged_output_exists(tmp_path, "m.tif")
+        assert unique_merged_output_name(tmp_path, "m") == "m_2"
+        (tmp_path / "m_2.ome.tiff").write_bytes(b"x")
+        assert unique_merged_output_name(tmp_path, "m") == "m_3"
+
+    def test_dialog_guard_choices(self, tmp_path):
+        import os
+
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6 import QtWidgets
+
+        from valis_workstation.ui.dialogs.merge_slides_dialog import MergeSlidesDialog
+
+        _app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        (tmp_path / "merged_image.ome.tiff").write_bytes(b"x")
+        calls = []
+
+        def make(choice):
+            return MergeSlidesDialog(
+                ["a", "b"],
+                output_dir=tmp_path,
+                confirm_overwrite=lambda n: calls.append(n) or choice,
+            )
+
+        d = make("cancel")
+        d.accept()
+        assert d.result() == 0 and calls == ["merged_image.ome.tiff"]
+        d = make("rename")
+        d.accept()
+        assert d.result() == 0 and d.output_image_name() == "merged_image_2"
+        d.accept()  # new name is free: no further prompt
+        assert d.result() == 1 and len(calls) == 2
+        d = make("overwrite")
+        d.accept()
+        assert d.result() == 1
+        d = make("cancel")
+        d.set_output_image_name("fresh")
+        d.accept()
+        assert d.result() == 1 and len(calls) == 3

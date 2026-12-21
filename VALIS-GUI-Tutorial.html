@@ -799,6 +799,7 @@ footer {
 
     <section id="install" class="section">
       <h2>4. Install and Launch</h2>
+<p><strong>Windows:</strong> use the <a href="https://github.com/leonardolv/VALIS-GUI/blob/main/QUICK_START.md#windows-installation">Windows Quick Start</a> for the clean CPU install and two-slide verification. The generic setup below is not the tested Windows path.</p>
       <h3>Install in a virtual environment</h3>
       <pre><code>git clone https://github.com/leonardolv/VALIS-GUI.git
 cd VALIS-GUI
@@ -1181,7 +1182,7 @@ python -c "import torch; print(torch.cuda.is_available())"</code></pre>
         <li><span class="step">2</span><div><div class="label">Fill the Channel Mapping table</div>
           <p>For each row: keep <strong>Include</strong> ticked (use <strong>Select All</strong> / <strong>Select None</strong> to flip them all), edit <strong>Channel Name</strong> (the default is <code>Channel_1</code>, <code>Channel_2</code>, ...; type <code>DAPI</code>, <code>CD3</code>, <code>CD8</code>), and pick a <strong>Color</strong> (Auto, Red, Green, Blue, Cyan, Magenta, Yellow, Gray, White). Each row contributes one named channel.</p></div></li>
         <li><span class="step">3</span><div><div class="label">Merge Options</div>
-          <p><strong>Output name</strong>: <code>merged_image</code> (the <code>.ome.tiff</code> ending is added). <strong>Normalize intensities</strong>: on by default - stretches each channel to a comparable range for display. <strong>Overlap handling</strong> only matters when two included slides share the same channel name (for example two rounds both called DAPI): Average, Maximum (brightest), Minimum (darkest), First or Last.</p>
+          <p><strong>Output name</strong>: <code>merged_image</code> (the <code>.ome.tiff</code> ending is added for you; if you type <code>.tif</code> yourself it is not doubled, and characters such as <code>/</code> become <code>_</code> so the file always lands in the output folder). If that file already exists, you are asked to overwrite it or switch to a new name such as <code>merged_image_2</code>; nothing is replaced silently. <strong>Normalize intensities</strong>: on by default - stretches each channel to a comparable range for display. <strong>Overlap handling</strong> only matters when two included slides share the same channel name (for example two rounds both called DAPI): Average, Maximum (brightest), Minimum (darkest), First or Last.</p>
           <p>Optional: <strong>Export config...</strong> saves the table as JSON for your records.</p></div></li>
         <li><span class="step">4</span><div><div class="label">Run it</div>
           <p>Click <strong>OK</strong>. The merge runs in the background (status bar: "Merging N channels..."). Compression, tile size and quality come from your current Output Settings.</p>

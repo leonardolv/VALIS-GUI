@@ -43,14 +43,33 @@ def _monitoring_enabled() -> bool:
         return True
 
 
+#: Newest-N cap for each raw history list. A long session (the stats dialog
+#: samples memory every couple of seconds) would otherwise grow them forever.
+MAX_HISTORY_SAMPLES = 2000
+
+
+def _append_capped(history: List[float], value: float) -> None:
+    """Append ``value`` and drop the oldest entries beyond the cap."""
+    history.append(value)
+    excess = len(history) - MAX_HISTORY_SAMPLES
+    if excess > 0:
+        del history[:excess]
+
+
 @dataclass
 class PerformanceMetrics:
-    """Container for performance metrics."""
+    """Container for performance metrics.
+
+    The raw lists hold only the most recent ``MAX_HISTORY_SAMPLES`` values
+    (averages are over that window); ``total_thumbnails_tracked`` and
+    ``total_memory_samples`` are the all-time counts.
+    """
 
     # Thumbnail generation metrics
     thumbnail_load_times: List[float] = field(default_factory=list)
     thumbnail_cache_hits: int = 0
     thumbnail_cache_misses: int = 0
+    total_thumbnails_tracked: int = 0
 
     # Registration metrics
     registration_times: List[float] = field(default_factory=list)
@@ -58,6 +77,7 @@ class PerformanceMetrics:
     # Memory metrics
     peak_memory_mb: float = 0.0
     memory_samples: List[float] = field(default_factory=list)
+    total_memory_samples: int = 0
 
     # Slide loading metrics
     slide_count: int = 0
@@ -67,7 +87,7 @@ class PerformanceMetrics:
         """Get a summary of all metrics."""
         summary = {
             "thumbnails": {
-                "total_generated": len(self.thumbnail_load_times),
+                "total_generated": self.total_thumbnails_tracked,
                 "avg_load_time_ms": (
                     sum(self.thumbnail_load_times)
                     / len(self.thumbnail_load_times)
@@ -142,7 +162,8 @@ class PerformanceMonitor:
         """
         if not _monitoring_enabled():
             return
-        self.metrics.thumbnail_load_times.append(duration)
+        _append_capped(self.metrics.thumbnail_load_times, duration)
+        self.metrics.total_thumbnails_tracked += 1
 
         if from_cache:
             self.metrics.thumbnail_cache_hits += 1
@@ -165,7 +186,7 @@ class PerformanceMonitor:
         """
         if not _monitoring_enabled():
             return
-        self.metrics.registration_times.append(duration)
+        _append_capped(self.metrics.registration_times, duration)
         logger.info(f"Registration completed in {duration:.1f}s")
 
     def track_slides_loaded(self, count: int, duration: float) -> None:
@@ -215,7 +236,8 @@ class PerformanceMonitor:
             # the tracked history (what "peak"/"average" are computed from)
             # honors the same monitoring toggle every other tracker does.
             if _monitoring_enabled():
-                self.metrics.memory_samples.append(current_mb)
+                _append_capped(self.metrics.memory_samples, current_mb)
+                self.metrics.total_memory_samples += 1
 
                 if current_mb > self.metrics.peak_memory_mb:
                     self.metrics.peak_memory_mb = current_mb

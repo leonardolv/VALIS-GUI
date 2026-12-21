@@ -26,6 +26,97 @@ Status: **done** (Antigravity)
 - `tests/test_welcome_panel_accessibility.py`: Added unit tests covering `WelcomePanel` accessibility, properties, slide count state transitions, `trigger_open_folder()`, and `MainWindow.welcome_panel`.
 - Validation: `ruff check src/ tests/ --select F821,F822,F823,E9,F63,F7,B023` clean; `QT_QPA_PLATFORM=offscreen python -m pytest tests/ -q --tb=short` (651 passed in 43.95s, 0 errors).
 
+### 2026-12-21 UTC - Audit: slide scan, validation, ROI export, error metrics, pipeline (nothing found)
+Status: **done** (Claude, audited, nothing changed in code)
+- Checked: `services/slide_scan.py`, `roi_export.py`, `error_metrics.py`, `valis_pipeline.py` (run path, cancel, disk checks), `utils/validation.py`, and the registration start path in `ui/main_window_workflow.py`.
+- Candidate looked at and rejected: a slide listed twice would pass the "at least 2 slides" check, but the only source of the list is `scan_slide_folder` (one folder, unique paths), so it cannot occur. `summarize_errors([])` reads as acceptable, but nothing outside tests calls it.
+- Validation: full suite 700 passed offscreen (`QT_QPA_PLATFORM=offscreen`, ~30 s).
+
+### 2026-12-20 UTC - Validation accepted folders named like slides and mis-reported duplicate entries
+Status: **done** (Claude)
+- Root cause: `validate_slides` only checked `exists()`, so a folder such as `scan.tif/` passed; the same path listed twice was reported as a "file name clash, VALIS will rename (HE_0, HE_1)" and its size counted twice.
+- Solution: folders are an error; duplicate paths give a plain "listed more than once" warning and are treated once. The folder check runs after the size checks so the existing stat-failure test stays meaningful.
+- Validation: 2 new tests in `tests/test_validation.py`; full suite 698 passed offscreen (PySide6 not loadable here, Qt-free tests only). PR: see PR description.
+
+### 2026-12-20 UTC - Slides differing only in letter case overwrote each other's output
+Status: **done** (Claude)
+- Root cause: VALIS dedupes slide names case-sensitively (`A.tif` -> `A`, `a.svs` -> `a`), so no `_0`/`_1` rename happens, but on Windows/macOS the output files `A.*` and `a.*` are the same file and the later slide silently overwrote the earlier one. `validate_slides` grouped by exact name only, so nothing warned.
+- Solution: `validate_slides` adds a second warning for names equal under `casefold()` (separate from the exact-clash warning, no double report). Manual updated.
+- Validation: 2 new tests in `tests/test_validation.py` (24 passed). Qt tests cannot run here (libEGL missing). PR: see PR description.
+
+### 2026-12-18 - Merge Slides asked nothing before overwriting an existing output (Claude)
+- Status: Completed (started In Progress, same run)
+- Problem: the merged file is `<output name>.ome.tiff` in the output folder; an existing file with that name was silently replaced.
+- Fix: `services/merge_slides.py` gains `merged_output_path`, `merged_output_exists`, `unique_merged_output_name`. `MergeSlidesDialog(output_dir=, confirm_overwrite=)` overrides `accept()`: on a clash it asks Overwrite / Use a new name (fills `_2`, `_3`... and waits for OK) / Cancel. The callback is injectable, so tests never open a message box. `main_window` passes the output dir. Manual and Tutorial updated.
+- Validation: `tests/test_merge_slides_service.py` 60 passed offscreen (PySide6 loads here), includes the new service and dialog tests.
+
+### 2026-12-18 UTC - Merge Slides output name was used as a raw file name
+Status: **done** (Claude)
+- Root cause: `merge_registered_slides` appended `.ome.tiff` only when the text did not already end in lowercase `.ome.tiff`, then joined it to the output folder unchanged. `m.tif` became `m.tif.ome.tiff`, `m.OME.TIFF` was doubled, an empty name wrote a hidden `.ome.tiff`, and `../x` or `C:\x` wrote outside the output folder.
+- Solution: new `merge_slides.merged_output_file_name` strips a typed TIFF ending (any case), reuses `sanitize_project_name` (invalid characters incl. `/`, trailing dots, reserved device names) and falls back to `merged_image`. Manual and Tutorial updated.
+- Validation: 17 new tests in `tests/test_merge_slides_service.py` (58 passed); suite without Qt (PySide6 not installable here, libEGL missing): 336 passed, 358 Qt errors pre-existing; ruff count on touched files unchanged. PR: see PR description.
+
+### 2026-12-17 UTC - Slide-name clash warning missed .ome.tiff vs .tif
+Status: **done** (Claude)
+- Root cause: `validate_slides` grouped slides by `Path.stem`, but VALIS (`valtils.get_name`) strips the whole format, so `HE.ome.tiff` is named `HE` (stem: `HE.ome`). `HE.ome.tiff` + `HE.tif` were silently renamed `HE_0`/`HE_1` by VALIS with no warning.
+- Solution: new `constants.valis_slide_name` strips the longest supported extension (case-insensitive); `validate_slides` groups by it. Preview labels unchanged.
+- Validation: 10 new cases in `tests/test_validation.py` (9 fail before the fix); full suite 677 passed offscreen; ruff findings unchanged (3 pre-existing). PR: see PR #68.
+
+### 2026-12-10 UTC - Project names with control characters were accepted as folder names
+Status: **done** (Claude)
+- Root cause: `sanitize_project_name` only replaced `<>:"/\|?*`; a name pasted with an interior tab, newline or NUL kept it, which Windows rejects in folder names (output folder creation fails).
+- Solution: the invalid-character pattern now also covers `\x00-\x1f` and `\x7f`.
+- Validation: 4 new parametrized cases in `tests/test_project_name_sanitize.py`; sanitizer tests pass (dock test needs Qt, absent here).
+
+### 2026-12-09 UTC - Project-name field gave the wrong message for "NUL.v2"
+Status: **done** (Claude)
+- Root cause: after the sanitizer learned that `NUL.v2` is a reserved device name, the Properties dock still tested only the exact name, so such a name fell through to the "cannot end with a dot or space" tooltip, which is false.
+- Solution: new `validation.is_reserved_device_name` is the single check used by both the sanitizer and the dock tooltip.
+- Validation: new dock test in `tests/test_project_name_sanitize.py`; 38 passed offscreen; ruff count unchanged.
+
+### 2026-12-07 UTC - Project names like "NUL.v2" were accepted as folder names
+Status: **done** (Claude)
+- Root cause: `sanitize_project_name` compared the whole name with the reserved device list, but Windows treats `NUL.v2` / `con.txt` as the device too (name before the first dot), so such a project could not create its `output/<name>/` folder.
+- Solution: the reserved check uses the part before the first dot (trailing spaces ignored); such names get the `_project` suffix as plain ones do.
+- Validation: 5 new parametrized cases in `tests/test_project_name_sanitize.py` (incl. near-misses `console.v2`, `x.NUL`); 36 passed with Qt plugins disabled (PySide6 absent here; one qtbot test errors, pre-existing).
+
+### 2026-12-04 UTC - ValisWorker no longer reruns the whole registration on a TypeError
+`ValisWorker.run` retried `run_valis_pipeline` without `stage_callback` whenever
+a `TypeError` message contained "stage_callback"; an unrelated TypeError raised
+deep inside a long registration could therefore rerun it. `run_valis_pipeline`
+always accepts `stage_callback` (verified in its signature and the only caller),
+so the fallback is removed: a TypeError now fails once through `failed`.
+Three test fakes (`test_worker.py`, `test_all_features.py`,
+`test_performance_monitoring_wiring.py`) lacked `stage_callback` and only passed
+via the fallback; they now match the real signature. New tests: TypeError fails
+once with a single call (red on old code), and a signature pin. Offscreen: every
+test file passes when run per file (657 passed); one whole-suite invocation
+aborts in a native crash while importing valis (environmental, also on main).
+PR: see PR description (link added on merge).
+
+### 2026-12-01 UTC - Cancelling a registration showed a "failed" error instead of "cancelled"
+Status: **done** (Claude)
+- Root cause: `run_valis_pipeline` honours `cancel_check` by raising `UserVisibleError("Registration cancelled by user")`. `ValisWorker.run` only checked the cancel flag after a successful return, so the raise fell into `except Exception` and emitted `failed` (error dialog "Registration cancelled by user") instead of `cancelled`.
+- Solution: `ValisWorker.run` catches `UserVisibleError` first; when the cancel flag is set it emits `Cancelled` / `cancelled`, otherwise it reports a failure as before.
+- Validation: two new tests in `tests/test_worker.py` (need Qt, skipped in this sandbox where PySide6 is absent); logic checked with a stubbed `PySide6.QtCore`: cancel gives `cancelled` and no `failed`; a non-cancel error still gives `failed`.
+
+### 2026-11-30 UTC - Performance metric histories grew without bound
+Status: **done** (Claude)
+- Root cause: `PerformanceMetrics` appended every memory sample / thumbnail time / registration time to plain lists forever; the Performance Statistics dialog samples memory every couple of seconds, so a long session leaked steadily.
+- Solution: `_append_capped` keeps the newest `MAX_HISTORY_SAMPLES` (2000) entries; new all-time counters `total_thumbnails_tracked` / `total_memory_samples` feed the summary and the dialog so displayed counts stay accurate (averages are over the recent window).
+- Validation: new test in `tests/test_performance_without_psutil.py`; perf/utils tests 28 passed (3 qtbot-fixture errors are pre-existing: Qt/pytest-qt unavailable in this sandbox, PySide6 not importable).
+
+### 2026-11-27 UTC - Analysis dialog showed "Mean 0.000 / Max 0.000" when no pair was measured
+Status: **done** (Claude)
+- Root cause: `summarize_error_dataframe` returns mean/max `0.0` when every pair is NaN (unmeasured); `AnalysisPlotDialog` printed those as `0.000`, which reads as a perfect registration.
+- Solution: new pure `error_metrics.format_summary_text` (used by the dialog) prints `n/a` for mean/max when all pairs are unmeasured; other output unchanged.
+- Validation: `tests/test_error_metrics.py` (3 new tests) and `tests/test_first_run_wizard_and_analysis_plot.py`: 26 passed offscreen.
+
+### 2026-11-26 UTC - Audit pass: nothing found
+Status: **done** (Claude)
+- Checked: Backlog (the Warp Annotations `crop=True` item is already fixed in code and struck through; `warp_annotations.py` no longer passes it), `services/slide_scan.py`, `services/roi_export.py`, `services/error_metrics.py`, `services/merge_slides.py` (head), `services/thumbnail_cache.py` (corrupt sidecar, vanished-file paths), `services/valis_pipeline.py` output-size logging, `utils/paths.py`, `constants.has_supported_extension`. All already guard OSError/NaN/corrupt-metadata cases and have tests.
+- Limitation: this sandbox lacks libEGL, so PySide6 cannot import and Qt tests could not run; only Qt-free tests were run (`tests/test_slide_scan_full.py`, `tests/test_validation.py`, `tests/test_error_metrics.py`: 47 passed, 2 fixture errors from the missing pytest-qt plugin under `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`). No code change; a Qt-capable run is the next useful audit step.
+
 ### 2026-11-22 UTC - SlidePreviewDock Accessibility Metadata, Object Names, Public Properties, Ergonomics Helpers, and Action Triggers
 Status: **done** (Antigravity)
 - `src/valis_workstation/ui/slide_preview_dock.py`: Configured accessible name (`Slide Preview Dock`) and description on `SlidePreviewDock`; standardized explicit object names across controls (`slidePreviewContainer`, `slidePreviewHeader`, `slideFilterLabel`, `slideFilterEdit`, `slideSortLabel`, `slideSortCombo`, `slideSizeLabel`, `slideSizeSlider`, `slideSummaryLabel`, `slideGridViewBtn`, `slideListViewBtn`, `slideViewGroup`, `slideScrollArea`, and `slideGridContainer`); configured pointing hand cursor affordances across `slideSortCombo`, `slideSizeSlider`, `slideGridViewBtn`, and `slideListViewBtn`; standardized accessible metadata on thumbnail card widgets (`SlideCard`, `SlideThumb`, `SlideName`); exposed 9 public widget properties (`header_label`, `filter_edit`, `sort_combobox`, `size_slider`, `summary_label`, `grid_view_button`, `list_view_button`, `scroll_area`, `grid_container`); added 21 ergonomic state query/setter helpers (`has_slides()`, `slide_names()`, `visible_slide_count()`, `visible_slide_names()`, `selected_slide_name()`, `is_slide_selected()`, `select_slide()`, `filter_text()`, `set_filter_text()`, `clear_filter()`, `sort_mode()`, `set_sort_mode()`, `thumbnail_size()`, `set_thumbnail_size()`, `is_grid_view()`, `is_list_view()`, `set_view_mode()`, `summary_text()`, `slide_metadata()`, `slide_widget()`, `slide_pixmap()`); added 5 programmatic action triggers (`trigger_grid_view()`, `trigger_list_view()`, `trigger_select_next()`, `trigger_select_previous()`, `trigger_clear()`).
@@ -1956,3 +2047,4 @@ path used by "Average". Validation: 41 passed in tests/test_merge_slides_service
   someone next touches that file — not claimed this run since a real,
   user-reachable bug (the "Last" duplicate-handling item above) was
   available and a better use of the same pass.
+

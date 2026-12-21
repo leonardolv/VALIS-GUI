@@ -21,7 +21,8 @@ class TestValisWorkerSignals:
         self, qtbot, monkeypatch, tmp_path: Path
     ) -> None:
         def fake_pipeline(
-            config, slides, output_dir, progress_callback=None, cancel_check=None
+            config, slides, output_dir, progress_callback=None,
+            stage_callback=None, cancel_check=None
         ):
             if progress_callback:
                 progress_callback(50)
@@ -78,7 +79,8 @@ class TestValisWorkerSignals:
         self, qtbot, monkeypatch, tmp_path: Path
     ) -> None:
         def cancelling_pipeline(
-            config, slides, output_dir, progress_callback=None, cancel_check=None
+            config, slides, output_dir, progress_callback=None,
+            stage_callback=None, cancel_check=None
         ):
             return {"output_dir": str(output_dir)}
 
@@ -99,3 +101,71 @@ class TestValisWorkerSignals:
 
         thread.quit()
         thread.wait()
+
+
+    def test_cancel_raised_by_pipeline_is_cancelled_not_failed(
+        self, qtbot, monkeypatch, tmp_path: Path
+    ) -> None:
+        """run_valis_pipeline raises UserVisibleError when cancel_check fires."""
+        from valis_workstation.utils.exceptions import UserVisibleError
+
+        def pipeline(*args, cancel_check=None, **kwargs):
+            assert cancel_check()
+            raise UserVisibleError("Registration cancelled by user")
+
+        monkeypatch.setattr(
+            "valis_workstation.workers.valis_worker.run_valis_pipeline", pipeline
+        )
+        worker = ValisWorker(Config(), [tmp_path / "s.tif"], tmp_path)
+        worker.cancel()
+        failed = []
+        worker.failed.connect(lambda *a: failed.append(a))
+        with qtbot.waitSignal(worker.cancelled, timeout=3000):
+            worker.run()
+        assert failed == []
+
+    def test_user_visible_error_without_cancel_is_failed(
+        self, qtbot, monkeypatch, tmp_path: Path
+    ) -> None:
+        from valis_workstation.utils.exceptions import UserVisibleError
+
+        def pipeline(*args, **kwargs):
+            raise UserVisibleError("Not enough disk space")
+
+        monkeypatch.setattr(
+            "valis_workstation.workers.valis_worker.run_valis_pipeline", pipeline
+        )
+        worker = ValisWorker(Config(), [tmp_path / "s.tif"], tmp_path)
+        with qtbot.waitSignal(worker.failed, timeout=3000) as blocker:
+            worker.run()
+        assert "disk space" in blocker.args[0]
+
+    def test_type_error_from_pipeline_fails_once_without_rerun(
+        self, qtbot, monkeypatch, tmp_path: Path
+    ) -> None:
+        """A TypeError (even one mentioning stage_callback) must not rerun."""
+        calls = []
+
+        def pipeline(*args, **kwargs):
+            calls.append(kwargs)
+            raise TypeError("bad operand for stage_callback handling")
+
+        monkeypatch.setattr(
+            "valis_workstation.workers.valis_worker.run_valis_pipeline", pipeline
+        )
+        worker = ValisWorker(Config(), [tmp_path / "s.tif"], tmp_path)
+        finished = []
+        worker.finished.connect(lambda *a: finished.append(a))
+        with qtbot.waitSignal(worker.failed, timeout=3000) as blocker:
+            worker.run()
+        assert len(calls) == 1
+        assert "stage_callback" in calls[0]
+        assert "stage_callback" in blocker.args[0]
+        assert finished == []
+
+    def test_pipeline_signature_accepts_stage_callback(self) -> None:
+        import inspect
+
+        from valis_workstation.services.valis_pipeline import run_valis_pipeline
+
+        assert "stage_callback" in inspect.signature(run_valis_pipeline).parameters

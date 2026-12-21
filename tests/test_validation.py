@@ -150,3 +150,78 @@ class TestValidateSlidesRobustness:
         assert not result.is_valid
         assert len(result.errors) == 1
         assert "file, not a directory" in result.errors[0]
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        ("HE.ome.tiff", "HE.tif"),
+        ("HE.ome.tif", "HE.svs"),
+        ("HE.OME.TIFF", "HE.ndpi"),
+    ],
+)
+def test_compound_extension_clash_warns(tmp_path: Path, names: tuple[str, str]) -> None:
+    # VALIS names HE.ome.tiff "HE" (Path.stem gives "HE.ome"), so it clashes
+    # with HE.tif and both are renamed HE_0 / HE_1.
+    paths = [tmp_path / n for n in names]
+    for p in paths:
+        p.write_bytes(b"x")
+    r = validate_slides(paths, tmp_path / "out", min_disk_space_gb=0.0)
+    assert any("HE_0" in w for w in r.warnings)
+
+
+def test_different_names_with_ome_extension_do_not_warn(tmp_path: Path) -> None:
+    a, b = tmp_path / "HE.ome.tiff", tmp_path / "HE_ome.tif"
+    a.write_bytes(b"x")
+    b.write_bytes(b"x")
+    r = validate_slides([a, b], tmp_path / "out", min_disk_space_gb=0.0)
+    assert not any("HE_0" in w for w in r.warnings)
+
+
+@pytest.mark.parametrize(
+    ("file_name", "expected"),
+    [
+        ("HE.ome.tiff", "HE"),
+        ("HE.ome.tif", "HE"),
+        ("HE.OME.TIFF", "HE"),
+        ("HE.tif", "HE"),
+        ("sample.v2.svs", "sample.v2"),
+        ("notes.txt", "notes"),
+    ],
+)
+def test_valis_slide_name(file_name: str, expected: str) -> None:
+    from valis_workstation.constants import valis_slide_name
+
+    assert valis_slide_name(Path("/x") / file_name) == expected
+
+
+def test_folder_named_like_a_slide_is_an_error(tmp_path):
+    (tmp_path / "scan.tif").mkdir()
+    result = validate_slides([tmp_path / "scan.tif"], tmp_path / "out", 0.0001)
+    assert any("folders, not files" in e for e in result.errors)
+
+
+def test_duplicate_slide_path_is_reported_once_not_as_a_name_clash(tmp_path):
+    f = tmp_path / "a.tif"
+    f.write_bytes(b"x")
+    result = validate_slides([f, f], tmp_path / "out", 0.0001)
+    assert any("listed more than once" in w for w in result.warnings)
+    assert not any("share a file name" in w for w in result.warnings)
+
+def test_case_only_name_clash_warns(tmp_path: Path) -> None:
+    # VALIS keeps "A" and "a" distinct, but their output files share a name on
+    # case-insensitive file systems (Windows, macOS).
+    a, b = tmp_path / "A.tif", tmp_path / "a.svs"
+    a.write_bytes(b"x")
+    b.write_bytes(b"x")
+    r = validate_slides([a, b], tmp_path / "out", min_disk_space_gb=0.0)
+    assert any("upper/lower case" in w and "A / a" in w for w in r.warnings)
+    assert not any("HE_0" in w for w in r.warnings)
+
+
+def test_identical_case_clash_does_not_double_warn(tmp_path: Path) -> None:
+    a, b = tmp_path / "HE.tif", tmp_path / "HE.svs"
+    a.write_bytes(b"x")
+    b.write_bytes(b"x")
+    r = validate_slides([a, b], tmp_path / "out", min_disk_space_gb=0.0)
+    assert not any("upper/lower case" in w for w in r.warnings)

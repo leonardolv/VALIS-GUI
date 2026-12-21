@@ -7,12 +7,12 @@ import re
 import shutil
 from pathlib import Path
 
-from valis_workstation.constants import has_supported_extension
+from valis_workstation.constants import has_supported_extension, valis_slide_name
 
 logger = logging.getLogger(__name__)
 
 
-_INVALID_NAME_CHARS = re.compile(r'[<>:"/\\|?*]')
+_INVALID_NAME_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f\x7f]')
 RESERVED_NAMES = {
     "CON",
     "PRN",
@@ -24,19 +24,28 @@ RESERVED_NAMES = {
 DEFAULT_PROJECT_NAME = "New Project"
 
 
+def is_reserved_device_name(name: str) -> bool:
+    """True when Windows would treat ``name`` as a device (``NUL``, ``con.txt``)."""
+    return name.strip().split(".", 1)[0].rstrip().upper() in RESERVED_NAMES
+
+
 def sanitize_project_name(text: str) -> str:
     """Return a safe single-folder name for ``output/<project_name>/``.
 
-    Replaces characters Windows forbids, drops trailing dots and spaces (the
+    Replaces characters Windows forbids (including control characters such as
+    a pasted tab or newline), drops trailing dots and spaces (the
     OS strips them silently, so "x." and "x" would share a folder), and
     refuses names made only of dots: ``".."`` would send the results to the
     parent of ``output/``. Empty results fall back to the default name and
-    reserved device names get a ``_project`` suffix.
+    reserved device names (with or without an extension, e.g. ``NUL.v2``)
+    get a ``_project`` suffix.
     """
     name = _INVALID_NAME_CHARS.sub("_", text.strip()).rstrip(". ")
     if not name:
         name = DEFAULT_PROJECT_NAME
-    if name.upper() in RESERVED_NAMES:
+    # Windows treats "NUL.v2" like "NUL": the device name is whatever precedes
+    # the first dot, ignoring trailing spaces.
+    if is_reserved_device_name(name):
         name = f"{name}_project"
     return name
 
@@ -66,6 +75,13 @@ class ValidationResult:
         return len(self.errors) > 0
 
 
+def _is_folder(path: Path) -> bool:
+    try:
+        return path.is_dir()
+    except OSError:
+        return False
+
+
 def validate_slides(
     slides: list[Path], output_dir: Path, min_disk_space_gb: float = 10.0
 ) -> ValidationResult:
@@ -90,6 +106,16 @@ def validate_slides(
             f"{len(missing_files)} slide file(s) not found: {', '.join(f.name for f in missing_files[:3])}"
         )
 
+    # The same file listed twice would be registered twice and counted twice
+    # below; report it plainly and treat it once.
+    unique_slides = list(dict.fromkeys(slides))
+    if len(unique_slides) < len(slides):
+        warnings.append(
+            f"{len(slides) - len(unique_slides)} slide(s) are listed more than once "
+            f"and will be treated as a single slide."
+        )
+        slides = unique_slides
+
     # Check file formats (basic check - just extension)
     unsupported_files = [
         s for s in slides if not has_supported_extension(s)
@@ -100,11 +126,12 @@ def validate_slides(
             f"{', '.join(f.name for f in unsupported_files[:3])}"
         )
 
-    # VALIS names slides by file stem and renames clashes (HE_0, HE_1), which
-    # changes every output file name; tell the user before they start.
+    # VALIS names slides by file name minus its format (so HE.ome.tiff is
+    # "HE", like HE.tif) and renames clashes (HE_0, HE_1), which changes
+    # every output file name; tell the user before they start.
     by_stem: dict[str, list[Path]] = {}
     for s in slides:
-        by_stem.setdefault(s.stem, []).append(s)
+        by_stem.setdefault(valis_slide_name(s), []).append(s)
     clashes = [v for v in by_stem.values() if len(v) > 1]
     if clashes:
         shown = "; ".join(" + ".join(f.name for f in v) for v in clashes[:3])
@@ -112,6 +139,22 @@ def validate_slides(
             f"{len(clashes)} group(s) of slides share a file name once the "
             f"extension is ignored ({shown}). VALIS will rename them with a "
             f"numeric suffix (for example HE_0, HE_1) in its output."
+        )
+
+    # VALIS compares names case-sensitively, so A.tif and a.tif keep the names
+    # "A" and "a" - but Windows and macOS treat output files named A.* and a.*
+    # as the same file, so the second slide's results overwrite the first's.
+    by_folded: dict[str, set[str]] = {}
+    for name in by_stem:
+        by_folded.setdefault(name.casefold(), set()).add(name)
+    case_clashes = [sorted(v) for v in by_folded.values() if len(v) > 1]
+    if case_clashes:
+        shown = "; ".join(" / ".join(v) for v in case_clashes[:3])
+        warnings.append(
+            f"{len(case_clashes)} group(s) of slides differ only in upper/lower "
+            f"case ({shown}). Windows and macOS treat their output files as the "
+            f"same file, so one slide's results would overwrite the other's. "
+            f"Rename one of the slides."
         )
 
     # Calculate total size
@@ -173,6 +216,14 @@ def validate_slides(
                 f"{len(large_slides)} very large slide(s) detected (>5GB). "
                 f"Registration may require significant memory and time."
             )
+
+    # A folder named like a slide (``scan.tif/``) exists but cannot be read.
+    not_files = [s for s in slides if _is_folder(s)]
+    if not_files:
+        errors.append(
+            f"{len(not_files)} slide path(s) are folders, not files: "
+            f"{', '.join(f.name for f in not_files[:3])}"
+        )
 
     # Check if output path is a file (not a directory)
     if output_dir.exists() and not output_dir.is_dir():

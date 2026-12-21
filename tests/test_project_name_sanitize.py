@@ -51,3 +51,43 @@ def test_properties_dock_config_uses_sanitizer(qtbot):
     assert "border: 2px solid red" in dock._project_name.styleSheet()
     dock._project_name.setText("ok")
     assert dock._project_name.styleSheet() == ""
+
+
+@pytest.mark.parametrize(
+    "raw, expected",
+    [
+        ("NUL.v2", "NUL.v2_project"),
+        ("con.txt", "con.txt_project"),
+        ("COM1 .x", "COM1 .x_project"),
+        ("console.v2", "console.v2"),
+        ("x.NUL", "x.NUL"),
+    ],
+)
+def test_reserved_device_names_with_extension(raw, expected):
+    assert sanitize_project_name(raw) == expected
+
+
+def test_dock_names_reserved_device_with_extension(qtbot):
+    from valis_workstation.ui.properties_dock import PropertiesDock
+
+    dock = PropertiesDock(simple_elastix_available=True)
+    qtbot.addWidget(dock)
+    dock._project_name.setText("NUL.v2")
+    assert "reserved system name" in dock._project_name.toolTip()
+    assert "border: 2px solid red" in dock._project_name.styleSheet()
+    dock._project_name.setText("console.v2")
+    assert dock._project_name.styleSheet() == ""
+
+
+@pytest.mark.parametrize(
+    "raw, expected",
+    [
+        ("a\tb", "a_b"),
+        ("line1\nline2", "line1_line2"),
+        ("x\x00y", "x_y"),
+        ("del\x7fchar", "del_char"),
+    ],
+)
+def test_control_characters_are_replaced(raw, expected):
+    assert sanitize_project_name(raw) == expected
+    assert not is_valid_project_name(raw)

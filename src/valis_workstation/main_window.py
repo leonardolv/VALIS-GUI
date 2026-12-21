@@ -1597,7 +1597,11 @@ class MainWindow(QtWidgets.QMainWindow):
             )
             return
 
-        dialog = MergeSlidesDialog(slide_names, self)
+        dialog = MergeSlidesDialog(
+            slide_names,
+            self,
+            output_dir=self._last_result.get("output_dir"),
+        )
         if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
             merge_config = dialog.get_merge_config()
             logger.info("Merge configuration: %s", merge_config)
