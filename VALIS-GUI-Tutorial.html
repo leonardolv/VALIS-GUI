@@ -1185,7 +1185,8 @@ python -c "import torch; print(torch.cuda.is_available())"</code></pre>
           <p><strong>Output name</strong>: <code>merged_image</code> (the <code>.ome.tiff</code> ending is added for you; if you type <code>.tif</code> yourself it is not doubled, and characters such as <code>/</code> become <code>_</code> so the file always lands in the output folder). If that file already exists, you are asked to overwrite it or switch to a new name such as <code>merged_image_2</code>; nothing is replaced silently. <strong>Normalize intensities</strong>: on by default - stretches each channel to a comparable range for display. <strong>Overlap handling</strong> only matters when two included slides share the same channel name (for example two rounds both called DAPI): Average, Maximum (brightest), Minimum (darkest), First or Last.</p>
           <p>Optional: <strong>Export config...</strong> saves the table as JSON for your records.</p></div></li>
         <li><span class="step">4</span><div><div class="label">Run it</div>
-          <p>Click <strong>OK</strong>. The merge runs in the background (status bar: "Merging N channels..."). Compression, tile size and quality come from your current Output Settings.</p>
+          <p>Click <strong>OK</strong>. The merge runs in the background: a <strong>Merge Slides</strong> progress box shows the stage and you can keep using the window. Compression, tile size and quality come from your current Output Settings.</p>
+          <p>Wrong channel names? Click <strong>Cancel</strong> in the progress box, wait for "Merge cancelled" in the status bar, then open Merge Slides again. If the file was already being written, the merge finishes instead; run it again and choose <strong>Overwrite</strong>.</p>
           <div class="outcome">A "Merge Complete" box shows the path: <code>output/&lt;project&gt;/merged_image.ome.tiff</code>.</div></div></li>
       </ol>
 
