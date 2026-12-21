@@ -10,6 +10,10 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_API", "pyside6")
+# Windows offscreen Qt does not reliably discover installed fonts on the
+# hosted runner. Use the actual runner font directory for evidence capture.
+if os.name == "nt" and os.environ.get("VALIS_EVIDENCE_DIR"):
+    os.environ.setdefault("QT_QPA_FONTDIR", str(Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"))
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "src")]
@@ -92,6 +96,12 @@ def main() -> None:
             if not summary.is_file() or summary.stat().st_size == 0:
                 raise RuntimeError("Registration summary is empty.")
             print(f"Verified registration summary: {summary.stat().st_size} bytes", flush=True)
+            if evidence_dir is not None and guided:
+                for input_path, output_path in zip(slides, images):
+                    for kind, path in (("input", input_path), ("registered", output_path)):
+                        thumbnail = pyvips.Image.thumbnail(str(path), 480, height=480)
+                        thumbnail.write_to_file(str(evidence_dir / f"{kind}-{path.name}.png"))
+                print("Saved decoded sample and registered image thumbnails for review.", flush=True)
 
         def stop_with_error() -> None:
             import traceback
@@ -192,7 +202,34 @@ def main() -> None:
 
             QtCore.QTimer.singleShot(100, wait_for_result)
 
+
+        def configure_evidence_fonts() -> None:
+            if evidence_dir is None or os.name != "nt":
+                return
+            # This is deliberately smoke-only: don't change user fonts or
+            # assume the missing-glyph issue exists on interactive Windows.
+            directory = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
+            loaded = []
+            for name in ("segoeui.ttf", "segoeuib.ttf", "seguisb.ttf",
+                         "segoeuii.ttf", "arial.ttf", "consola.ttf", "consolab.ttf"):
+                path = directory / name
+                if path.is_file():
+                    font_id = QtGui.QFontDatabase.addApplicationFont(str(path))
+                    if font_id >= 0:
+                        loaded.extend(QtGui.QFontDatabase.applicationFontFamilies(font_id))
+            app_instance = QtWidgets.QApplication.instance()
+            if "Segoe UI" in loaded:
+                font = app_instance.font()
+                font.setFamily("Segoe UI")
+                app_instance.setFont(font)
+            raw = QtGui.QRawFont.fromFont(QtGui.QFont("Segoe UI", 12))
+            glyphs = raw.glyphIndexesForString("VALIS Workstation 123")
+            if not raw.isValid() or not glyphs or any(g == 0 for g in glyphs):
+                raise RuntimeError(f"Evidence font is missing Latin glyphs; loaded families: {loaded}")
+            print(f"Evidence fonts: {sorted(set(loaded))}; readable Latin glyphs verified.", flush=True)
+
         def create_window(*args, **kwargs):
+            configure_evidence_fonts()
             window = real_window(*args, **kwargs)
             # Let the normal splash transition and top-level show complete first.
             QtCore.QTimer.singleShot(1500, smoke_registration)
