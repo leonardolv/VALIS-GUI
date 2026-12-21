@@ -75,7 +75,11 @@ class RegistrationWizard(QtWidgets.QWizard):
         self.project_name.setObjectName("guidedRegistrationProjectName")
         form.addRow("&Project name:", self.project_name)
         destination = QtWidgets.QHBoxLayout()
-        self.output_label = self._label()
+        # Long Windows paths must not widen the form past the viewport.
+        self.output_label = QtWidgets.QLineEdit()
+        self.output_label.setReadOnly(True)
+        self.output_label.setAccessibleName("Output folder")
+        self.output_label.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored, QtWidgets.QSizePolicy.Policy.Fixed)
         output_button = QtWidgets.QPushButton("Choose &destination…")
         output_button.setObjectName("guidedRegistrationChooseDestination")
         destination.addWidget(self.output_label, 1)
@@ -137,10 +141,11 @@ class RegistrationWizard(QtWidgets.QWizard):
     def _refresh_destination(self) -> None:
         self.input_status.clear()
         name = self.project_name.text().strip()
-        self.output_label.setText(
-            str(self._output_root / name) if is_valid_project_name(name)
-            else "Enter a valid project name."
-        )
+        output_text = (str(self._output_root / name) if is_valid_project_name(name)
+                       else "Enter a valid project name.")
+        self.output_label.setText(output_text)
+        self.output_label.setCursorPosition(0)
+        self.output_label.setToolTip(output_text)
 
     def _refresh_slides(self) -> None:
         self.slide_list.clear()
