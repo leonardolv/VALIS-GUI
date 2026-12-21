@@ -123,6 +123,10 @@ class MainWindow(QtWidgets.QMainWindow):
         self._toolbar_adapt_timer.setSingleShot(True)
         self._toolbar_adapt_timer.setInterval(0)
         self._toolbar_adapt_timer.timeout.connect(self._adapt_toolbars_to_width)
+        self._quick_tutorial_timer = QtCore.QTimer(self)
+        self._quick_tutorial_timer.setSingleShot(True)
+        self._quick_tutorial_timer.setInterval(100)
+        self._quick_tutorial_timer.timeout.connect(self._show_quick_tutorial)
 
         self.setWindowTitle("VALIS Workstation")
         self.resize(1400, 900)
@@ -620,6 +624,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self._cancel_layer_loading()
         if self._toolbar_adapt_timer.isActive():
             self._toolbar_adapt_timer.stop()
+        if self._quick_tutorial_timer.isActive():
+            self._quick_tutorial_timer.stop()
         status_dock = getattr(self, "_status_dock", None)
         if status_dock is not None:
             timing_timer = getattr(status_dock, "_timing_timer", None)
@@ -1860,8 +1866,16 @@ class MainWindow(QtWidgets.QMainWindow):
             "Some preference changes require restarting the application to take effect.",
         )
 
+    def schedule_quick_tutorial(self, delay_ms: int = 100) -> None:
+        """Schedule opening the non-modal quick tutorial after startup."""
+        if self._closing:
+            return
+        self._quick_tutorial_timer.start(delay_ms)
+
     def _show_quick_tutorial(self) -> None:
         """Show the in-app quick tutorial wizard (non-modal)."""
+        if self._closing:
+            return
         from valis_workstation.ui.dialogs.quick_tutorial_dialog import (
             QuickTutorialDialog,
         )

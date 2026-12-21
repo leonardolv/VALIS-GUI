@@ -134,3 +134,22 @@ def test_diagnostics_dialog_properties_and_query_helpers(qtbot, tmp_path):
     assert dialog.has_diagnostics_content() is True
     assert "VALIS Workstation Diagnostics" in dialog.diagnostics_text()
 
+
+def test_diagnostics_dialog_copy_timer_stops_on_accept_and_close(qtbot, tmp_path):
+    dialog = DiagnosticsDialog(repo_root=tmp_path)
+    qtbot.addWidget(dialog)
+
+    assert dialog._copy_reset_timer.parent() is dialog
+    dialog.trigger_copy()
+    assert dialog._copy_reset_timer.isActive() is True
+
+    dialog.accept()
+    assert dialog._copy_reset_timer.isActive() is False
+
+    dialog.show()
+    dialog.trigger_copy()
+    assert dialog._copy_reset_timer.isActive() is True
+
+    dialog.close()
+    assert dialog._copy_reset_timer.isActive() is False
+

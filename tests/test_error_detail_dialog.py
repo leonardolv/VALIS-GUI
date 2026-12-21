@@ -176,3 +176,22 @@ def test_on_worker_failed_displays_error_dialog_without_type_error(
     assert "RuntimeError: Pipeline crashed" in dialogs[0].technical_details_text()
     assert "ERROR Pipeline crashed" in dialogs[0].technical_details_text()
     win.status_dock._timing_timer.stop()
+
+
+def test_error_detail_dialog_copy_timer_stops_on_accept_and_close(qtbot):
+    dialog = ErrorDetailDialog(error_message="boom", technical_details="trace")
+    qtbot.addWidget(dialog)
+
+    assert dialog._copy_reset_timer.parent() is dialog
+    dialog.trigger_copy()
+    assert dialog._copy_reset_timer.isActive() is True
+
+    dialog.accept()
+    assert dialog._copy_reset_timer.isActive() is False
+
+    dialog.show()
+    dialog.trigger_copy()
+    assert dialog._copy_reset_timer.isActive() is True
+
+    dialog.close()
+    assert dialog._copy_reset_timer.isActive() is False

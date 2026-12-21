@@ -89,3 +89,20 @@ def test_close_event_stops_timers_and_skips_confirm_modal_when_headless(
         assert win.status_dock._timing_timer.isActive() is False
     finally:
         settings.setValue("ui/confirm_close", prev_confirm)
+
+
+def test_quick_tutorial_timer_stops_on_close_without_opening_dialog(
+    qtbot, tmp_path, monkeypatch
+) -> None:
+    win = _make_window(qtbot, tmp_path, monkeypatch)
+
+    win.schedule_quick_tutorial(delay_ms=50)
+    assert win._quick_tutorial_timer.parent() is win
+    assert win._quick_tutorial_timer.isActive() is True
+
+    win.close()
+    assert win._quick_tutorial_timer.isActive() is False
+
+    win._show_quick_tutorial()
+    QtWidgets.QApplication.processEvents()
+    assert getattr(win, "_quick_tutorial_dialog", None) is None

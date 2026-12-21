@@ -6,6 +6,23 @@
 
 ## Completed
 
+### Task: Replace remaining QTimer.singleShot callbacks in app startup and dialogs with parented stop-on-close timers
+- **Completed**: 2026-12-21
+- **Problem / Root Cause**:
+  - `src/valis_workstation/app.py` scheduled `main_window._show_quick_tutorial` via an unparented `QtCore.QTimer.singleShot(100, ...)`, which could still fire if `MainWindow` closed before the 100 ms delay elapsed.
+  - `DiagnosticsDialog._copy_to_clipboard()`, `ErrorDetailDialog._copy_to_clipboard()`, and `QualityReportDialog._copy_table()` scheduled `QtCore.QTimer.singleShot(...)` callbacks for copy-button label restoration without restarting on rapid repeated clicks or stopping timers in `done()` / `closeEvent()`.
+- **Solution & Code Changes**:
+  - `src/valis_workstation/main_window.py` & `src/valis_workstation/app.py`:
+    - Added parented single-shot `self._quick_tutorial_timer = QtCore.QTimer(self)` and `schedule_quick_tutorial()`, guarded `_show_quick_tutorial()` on `self._closing`, stopped `_quick_tutorial_timer` in `_stop_window_timers()`, and replaced `QTimer.singleShot` in `app.py` with `main_window.schedule_quick_tutorial()`.
+  - `src/valis_workstation/ui/dialogs/diagnostics_dialog.py`, `src/valis_workstation/ui/dialogs/error_detail_dialog.py`, & `src/valis_workstation/ui/dialogs/quality_report.py`:
+    - Replaced `QTimer.singleShot` copy-reset callbacks with parented single-shot `self._copy_reset_timer = QtCore.QTimer(self)` instances restarted on repeat clicks and stopped via `_stop_timers()` in both `done()` and `closeEvent()`.
+  - `tests/test_main_window_lifecycle.py`, `tests/test_diagnostics_dialog.py`, `tests/test_error_detail_dialog.py`, & `tests/test_quality_report_dialog.py`:
+    - Added regression tests covering `schedule_quick_tutorial()` timer cancellation on `MainWindow.close()`, parented copy-reset timer lifecycle across `accept()`/`reject()` and `close()`, and removed two unused imports in `tests/test_quality_report_dialog.py`.
+- **Test Results & Verification Evidence**:
+  - `python -m ruff check src/valis_workstation/app.py src/valis_workstation/main_window.py src/valis_workstation/ui/dialogs/diagnostics_dialog.py src/valis_workstation/ui/dialogs/error_detail_dialog.py src/valis_workstation/ui/dialogs/quality_report.py tests/test_main_window_lifecycle.py tests/test_diagnostics_dialog.py tests/test_error_detail_dialog.py tests/test_quality_report_dialog.py --select F821,F822,F823,E9,F63,F7,B023,F401,F841`: `All checks passed!` (0 errors).
+  - `QT_QPA_PLATFORM=offscreen python -m pytest tests/ -q --tb=short --timeout=30`: `714 passed in 62.34s`, 0 errors.
+- **Status**: Completed
+
 ### Task: Fix unparented layer-loading timers and closeEvent cleanup in MainWindow
 - **Completed**: 2026-12-08
 - **Problem / Root Cause**:

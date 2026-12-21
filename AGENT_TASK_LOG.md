@@ -6,6 +6,13 @@ work this file; always append, never overwrite another agent's entries.
 
 ## Completed
 
+### 2026-12-21T10:35:00Z - Replace remaining QTimer.singleShot callbacks in app startup and dialogs with parented stop-on-close timers
+Status: **done** (Antigravity)
+- `src/valis_workstation/app.py` & `src/valis_workstation/main_window.py`: Replaced unparented `QTimer.singleShot(100, main_window._show_quick_tutorial)` with parented `MainWindow._quick_tutorial_timer`, `schedule_quick_tutorial()`, `_closing` guard in `_show_quick_tutorial()`, and stop-on-close cleanup in `_stop_window_timers()`.
+- `src/valis_workstation/ui/dialogs/diagnostics_dialog.py`, `src/valis_workstation/ui/dialogs/error_detail_dialog.py`, & `src/valis_workstation/ui/dialogs/quality_report.py`: Replaced `QTimer.singleShot` copy-feedback callbacks with parented single-shot `self._copy_reset_timer = QtCore.QTimer(self)` instances restarted on repeat clicks and stopped via `_stop_timers()` in `done()` and `closeEvent()`.
+- `tests/test_main_window_lifecycle.py`, `tests/test_diagnostics_dialog.py`, `tests/test_error_detail_dialog.py`, & `tests/test_quality_report_dialog.py`: Added regression tests verifying parented timer lifecycle, close/dismiss cancellation, and cleaned up unused imports in `tests/test_quality_report_dialog.py`.
+- Validation: `ruff check` on all 9 touched files (`--select F821,F822,F823,E9,F63,F7,B023,F401,F841`) clean (`All checks passed!`); `QT_QPA_PLATFORM=offscreen python -m pytest tests/ -q --tb=short --timeout=30` (`714 passed in 62.34s`, 0 errors).
+
 ### 2026-12-08 UTC - Fix Unparented Layer-Loading Timers and closeEvent Cleanup in MainWindow
 Status: **done** (Antigravity)
 - `src/valis_workstation/main_window.py`: Added `_is_headless()` guard around `ui/confirm_close` `QMessageBox.question`; replaced unparented `QTimer.singleShot` callbacks in `_load_registered_layers()` and `showEvent()` with parented `QTimer(self)` instances (`_layer_load_timer`, `_layer_progress_close_timer`, `_toolbar_adapt_timer`), `_closing`/`_layer_load_generation` guards, and `_cancel_layer_loading()` / `_stop_window_timers()` invoked in `closeEvent()` (also stopping `StatusDock._timing_timer`).

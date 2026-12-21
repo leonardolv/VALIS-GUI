@@ -24,6 +24,10 @@ class ErrorDetailDialog(QtWidgets.QDialog):
         parent: QtWidgets.QWidget | None = None,
     ) -> None:
         super().__init__(parent)
+        self._copy_reset_timer = QtCore.QTimer(self)
+        self._copy_reset_timer.setSingleShot(True)
+        self._copy_reset_timer.setInterval(2000)
+        self._copy_reset_timer.timeout.connect(self._restore_copy_btn_text)
         self.setObjectName("errorDetailDialog")
         self.setAccessibleName("Error Details Dialog")
         self.setAccessibleDescription("Dialog displaying error message, technical traceback, and action options")
@@ -133,18 +137,28 @@ Recent Log:
         try:
             # Captured once: a second click inside the feedback window must
             # not mistake "Copied!" for the real label.
-            original_text = self._COPY_LABEL
             target_btn.setText("✓ Copied!")
-
-            def _restore_text() -> None:
-                try:
-                    target_btn.setText(original_text)
-                except RuntimeError:
-                    pass
-
-            QtCore.QTimer.singleShot(2000, self, _restore_text)
+            self._copy_reset_timer.start(2000)
         except RuntimeError:
             pass
+
+    def _restore_copy_btn_text(self) -> None:
+        try:
+            self.copy_btn.setText(self._COPY_LABEL)
+        except RuntimeError:
+            pass
+
+    def _stop_timers(self) -> None:
+        if self._copy_reset_timer.isActive():
+            self._copy_reset_timer.stop()
+
+    def done(self, result: int) -> None:
+        self._stop_timers()
+        super().done(result)
+
+    def closeEvent(self, event) -> None:
+        self._stop_timers()
+        super().closeEvent(event)
 
     def _report_issue(self) -> None:
         """Open GitHub issues page."""
