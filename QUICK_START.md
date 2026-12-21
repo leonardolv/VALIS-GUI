@@ -29,7 +29,7 @@ For other platforms, see the [VALIS installation documentation](https://valis.re
 
 ## Guided registration
 
-Choose **Register a Slide Set** in the Project panel or File menu. Start with
+Choose **Guided** in Quick Actions, or **Register a Slide Set** in the Project panel or File menu. The welcome panel also offers this action when the optional image viewer is unavailable. Start with
 the loaded slides, choose a folder, or use the bundled IHC example (CPU rigid
 registration). Review the settings, warnings, and output path, then select
 **Register**. Repeated inputs or output filenames that would collide (including case-only differences and generated numeric suffixes) must be corrected before starting. The wizard only writes to a new folder. Cancelled or failed runs

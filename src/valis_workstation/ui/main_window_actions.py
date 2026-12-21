@@ -129,6 +129,8 @@ def build_actions(window: MainWindow) -> None:
 
     guided_action = QtGui.QAction("Register a Slide Set…", window)
     guided_action.setObjectName("registerSlideSetAction")
+    guided_action.setIcon(load_icon("checklist", window, QtWidgets.QStyle.StandardPixmap.SP_FileDialogDetailedView))
+    guided_action.setIconText("Guided")
     _configure_action(window, guided_action, status_tip="Choose slides and review a new registration")
     guided_action.triggered.connect(window._open_registration_wizard)
     file_menu.addAction(guided_action)
@@ -275,6 +277,7 @@ def build_actions(window: MainWindow) -> None:
     open_recent_action.setIconText("Recent")
     resume_action.setIconText("Resume")
     quick_toolbar.addAction(open_action)
+    quick_toolbar.addAction(guided_action)
     quick_toolbar.addAction(run_action)
     quick_toolbar.addAction(cancel_action)
     quick_toolbar.addAction(open_recent_action)

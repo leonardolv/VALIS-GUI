@@ -147,6 +147,26 @@ def test_directory_named_like_a_slide_is_rejected(setup):
     assert wizard.run_context is None and not output.exists()
 
 
+def test_compact_wizard_keeps_navigation_available(setup, qtbot):
+    wizard, output, _, _ = setup
+    wizard.resize(600, 350)
+    qtbot.wait(50)
+    assert wizard.height() <= 380 and wizard.width() <= 650
+    assert wizard.input_scroll.isVisible()
+    next_button = wizard.button(BUTTON.NextButton)
+    assert next_button.isVisible() and next_button.isEnabled()
+    assert wizard.rect().contains(next_button.mapTo(wizard, next_button.rect().center()))
+    next_button.click()
+    qtbot.wait(50)
+    finish = wizard.button(BUTTON.FinishButton)
+    assert finish.isVisible() and finish.isEnabled()
+    assert wizard.rect().contains(finish.mapTo(wizard, finish.rect().center()))
+    assert not output.exists()
+    wizard.button(BUTTON.CancelButton).click()
+    assert wizard.run_context is None and not output.exists()
+
+
+
 @pytest.fixture
 def guided_result(tmp_path):
     import csv

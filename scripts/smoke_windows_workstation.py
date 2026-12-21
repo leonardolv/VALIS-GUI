@@ -36,6 +36,30 @@ def main() -> None:
     real_window = app.MainWindow
     errors: list[str] = []
     verified = False
+    evidence_setting = os.environ.get("VALIS_EVIDENCE_DIR")
+    evidence_dir = Path(evidence_setting).resolve() if evidence_setting else None
+    if evidence_dir:
+        evidence_dir.mkdir(parents=True, exist_ok=True)
+
+    def capture(widget, name: str) -> None:
+        if evidence_dir is None:
+            return
+        QtWidgets.QApplication.processEvents()
+        pixmap = widget.grab()
+        target = evidence_dir / f"{name}.png"
+        if pixmap.isNull() or not pixmap.save(str(target), "PNG"):
+            raise RuntimeError(f"Could not capture UX evidence: {name}")
+        image = pixmap.toImage()
+        if min(image.width(), image.height()) < 50:
+            raise RuntimeError(f"UX evidence is unexpectedly small: {name}")
+        # Sample the actual rendered widget; a blank capture is not evidence.
+        colors = {image.pixelColor(x, y).rgba()
+                  for x in range(0, image.width(), max(1, image.width() // 32))
+                  for y in range(0, image.height(), max(1, image.height() // 32))}
+        if len(colors) < 3:
+            raise RuntimeError(f"UX evidence appears blank: {name}")
+        print(f"Captured {name}: {image.width()} x {image.height()}", flush=True)
+
     with tempfile.TemporaryDirectory(prefix="valis-windows-smoke-") as tmp:
         tmp_path = Path(tmp)
         # Do not read or write the user's real first-run preferences.
@@ -86,6 +110,7 @@ def main() -> None:
                     raise RuntimeError("The workstation window did not appear.")
                 vips_version = ".".join(str(pyvips.version(i)) for i in range(3))
                 print(f"Workstation opened. libvips: {vips_version}", flush=True)
+                capture(windows[0], "workstation-guided-start" if guided else "workstation-normal-start")
                 if guided:
                     run_wizard(windows[0])
                     return
@@ -128,10 +153,12 @@ def main() -> None:
                 raise RuntimeError("The registration wizard did not open.")
             buttons = QtWidgets.QWizard.WizardButton
             wizard.sample_button.click()
+            capture(wizard, "guided-choose-slides")
             chooser = wizard.findChild(QtWidgets.QPushButton, "guidedRegistrationChooseDestination")
             with patch.object(QtWidgets.QFileDialog, "getExistingDirectory", return_value=tmp):
                 chooser.click()
             wizard.button(buttons.NextButton).click()
+            capture(wizard, "guided-review")
             if "Bundled example (CPU rigid)" not in wizard.summary.toPlainText():
                 raise RuntimeError("The wizard did not select the CPU rigid example.")
             destination = tmp_path / "IHC Example"
@@ -156,6 +183,7 @@ def main() -> None:
                     verify_results(result)
                     if (destination / INCOMPLETE_MARKER).exists():
                         raise RuntimeError("The completed output is still marked as incomplete.")
+                    capture(window, "guided-registration-result")
                     verified = True
                 except Exception:
                     stop_with_error()

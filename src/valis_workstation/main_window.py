@@ -457,6 +457,7 @@ class MainWindow(QtWidgets.QMainWindow):
             )
         )
         panel.open_folder_requested.connect(self._open_slide_folder)
+        panel.guided_registration_requested.connect(self._open_registration_wizard)
         self._welcome_panel = panel
         return panel
 
@@ -1067,6 +1068,9 @@ class MainWindow(QtWidgets.QMainWindow):
         self._registration_running = running
         for action in getattr(self, "_registration_run_actions", []):
             action.setEnabled(not running)
+        panel = getattr(self, "_welcome_panel", None)
+        if panel is not None:
+            panel.guided_button.setEnabled(not running)
         self._update_run_availability()
         cancel_action = getattr(self, "_cancel_registration_action", None)
         if cancel_action is not None:

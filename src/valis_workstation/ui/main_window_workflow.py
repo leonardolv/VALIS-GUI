@@ -21,6 +21,11 @@ logger = logging.getLogger(__name__)
 def open_registration_wizard(window: MainWindow) -> None:
     if getattr(window, "_worker_thread", None) is not None:
         return
+    existing = window.findChild(RegistrationWizard, "registerSlideSetWizard")
+    if existing is not None and existing.isVisible():
+        existing.raise_()
+        existing.activateWindow()
+        return
     wizard = RegistrationWizard(
         window,
         slides=window._project_dock.slides(),

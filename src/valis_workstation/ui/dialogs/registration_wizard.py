@@ -26,7 +26,15 @@ class RegistrationWizard(QtWidgets.QWizard):
         self.setObjectName("registerSlideSetWizard")
         self.setOption(QtWidgets.QWizard.WizardOption.NoBackButtonOnStartPage)
         self.setButtonText(QtWidgets.QWizard.WizardButton.FinishButton, "&Register")
-        self.resize(620, 480)
+        # QWizard uses logical pixels; cap the initial size to the current
+        # screen so the action row remains reachable on scaled laptops.
+        screen = parent.screen() if parent is not None else QtWidgets.QApplication.primaryScreen()
+        if screen is not None:
+            available = screen.availableGeometry()
+            self.resize(min(620, max(320, available.width() - 24)),
+                        min(480, max(260, available.height() - 24)))
+        else:
+            self.resize(620, 480)
 
         self._slides = list(slides)
         self._window_config = replace(config)
@@ -38,7 +46,17 @@ class RegistrationWizard(QtWidgets.QWizard):
         inputs = QtWidgets.QWizardPage()
         inputs.setTitle("1 of 2: Choose slides")
         inputs.setSubTitle("Use the loaded slides, choose a folder, or try the example.")
-        form = QtWidgets.QFormLayout(inputs)
+        inputs_layout = QtWidgets.QVBoxLayout(inputs)
+        inputs_layout.setContentsMargins(0, 0, 0, 0)
+        self.input_scroll = QtWidgets.QScrollArea(inputs)
+        self.input_scroll.setObjectName("guidedInputsScroll")
+        self.input_scroll.setWidgetResizable(True)
+        self.input_scroll.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
+        input_content = QtWidgets.QWidget()
+        form = QtWidgets.QFormLayout(input_content)
+        form.setRowWrapPolicy(QtWidgets.QFormLayout.RowWrapPolicy.WrapLongRows)
+        self.input_scroll.setWidget(input_content)
+        inputs_layout.addWidget(self.input_scroll)
         sources = QtWidgets.QHBoxLayout()
         folder_button = QtWidgets.QPushButton("Choose slide &folder…")
         self.sample_button = QtWidgets.QPushButton("Use &example slides")
@@ -50,6 +68,7 @@ class RegistrationWizard(QtWidgets.QWizard):
         form.addRow(sources)
         self.slide_list = QtWidgets.QListWidget()
         self.slide_list.setAccessibleName("Slides selected for registration")
+        self.slide_list.setMinimumHeight(72)
         self.slide_list.setSelectionMode(QtWidgets.QAbstractItemView.SelectionMode.NoSelection)
         form.addRow(self.slide_list)
         self.project_name = QtWidgets.QLineEdit(config.project_name)
@@ -72,6 +91,7 @@ class RegistrationWizard(QtWidgets.QWizard):
         layout = QtWidgets.QVBoxLayout(review)
         self.summary = QtWidgets.QPlainTextEdit()
         self.summary.setReadOnly(True)
+        self.summary.setMinimumHeight(80)
         self.summary.setAccessibleName("Registration plan and validation")
         layout.addWidget(self.summary)
         self.accept_warnings = QtWidgets.QCheckBox("&Continue with these warnings")
