@@ -7,7 +7,9 @@ from PySide6 import QtCore, QtWidgets
 
 from valis_workstation.models.config import Config
 from valis_workstation.services.slide_scan import find_reference_slide, scan_slide_folder
-from valis_workstation.utils.validation import is_valid_project_name, validate_slides
+from valis_workstation.utils.validation import (
+    is_valid_project_name, validate_guided_output_names, validate_slides,
+)
 
 INCOMPLETE_MARKER = "REGISTRATION_INCOMPLETE.txt"
 
@@ -160,6 +162,7 @@ class RegistrationWizard(QtWidgets.QWizard):
                         raise OSError
             except OSError:
                 errors.append(f"Cannot open slide or file is empty: {path.name}")
+        errors.extend(validate_guided_output_names(slides))
         if errors:
             return output_dir, errors, []
         try:

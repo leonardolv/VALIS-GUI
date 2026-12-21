@@ -105,6 +105,48 @@ def test_collision_warning_requires_explicit_acknowledgment(setup, tmp_path, mon
     assert wizard.run_context and len(wizard.run_context["slides"]) == 3
 
 
+@pytest.mark.parametrize("names", [
+    ("A.tif", "a.svs"),
+    ("HE.tif", "HE.ome.tiff", "HE_0.svs"),
+])
+def test_known_output_collision_cannot_start_even_if_warnings_accepted(setup, names):
+    wizard, output, _, slides = setup
+    candidates = [slides[0].parent / name for name in names]
+    for path in candidates:
+        path.write_bytes(b"fixture")
+    wizard._slides = candidates
+    wizard._refresh_slides()
+    wizard.button(BUTTON.NextButton).click()
+    assert "Output filename collision" in wizard.summary.toPlainText()
+    wizard.accept_warnings.setChecked(True)
+    wizard.button(BUTTON.FinishButton).click()
+    assert "Output filename collision" in wizard.review_status.text()
+    assert wizard.run_context is None
+    assert not output.exists()
+
+
+def test_duplicate_path_cannot_start_a_guided_run(setup):
+    wizard, output, _, slides = setup
+    wizard._slides = [slides[0], slides[0]]
+    wizard._refresh_slides()
+    wizard.button(BUTTON.NextButton).click()
+    assert "listed more than once" in wizard.summary.toPlainText()
+    wizard.button(BUTTON.FinishButton).click()
+    assert wizard.run_context is None and not output.exists()
+
+
+def test_directory_named_like_a_slide_is_rejected(setup):
+    wizard, output, _, slides = setup
+    folder = slides[0].parent / "scan.tif"
+    folder.mkdir()
+    wizard._slides = [slides[0], folder]
+    wizard._refresh_slides()
+    wizard.button(BUTTON.NextButton).click()
+    wizard.button(BUTTON.FinishButton).click()
+    assert "Cannot open slide" in wizard.review_status.text()
+    assert wizard.run_context is None and not output.exists()
+
+
 @pytest.fixture
 def guided_result(tmp_path):
     import csv

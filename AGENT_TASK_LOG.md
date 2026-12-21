@@ -6,6 +6,51 @@ work this file; always append, never overwrite another agent's entries.
 
 ## Completed
 
+### 2026-12-21T10:35:00Z - Replace remaining QTimer.singleShot callbacks in app startup and dialogs with parented stop-on-close timers
+Status: **done** (Antigravity)
+- `src/valis_workstation/app.py` & `src/valis_workstation/main_window.py`: Replaced unparented `QTimer.singleShot(100, main_window._show_quick_tutorial)` with parented `MainWindow._quick_tutorial_timer`, `schedule_quick_tutorial()`, `_closing` guard in `_show_quick_tutorial()`, and stop-on-close cleanup in `_stop_window_timers()`.
+- `src/valis_workstation/ui/dialogs/diagnostics_dialog.py`, `src/valis_workstation/ui/dialogs/error_detail_dialog.py`, & `src/valis_workstation/ui/dialogs/quality_report.py`: Replaced `QTimer.singleShot` copy-feedback callbacks with parented single-shot `self._copy_reset_timer = QtCore.QTimer(self)` instances restarted on repeat clicks and stopped via `_stop_timers()` in `done()` and `closeEvent()`.
+- `tests/test_main_window_lifecycle.py`, `tests/test_diagnostics_dialog.py`, `tests/test_error_detail_dialog.py`, & `tests/test_quality_report_dialog.py`: Added regression tests verifying parented timer lifecycle, close/dismiss cancellation, and cleaned up unused imports in `tests/test_quality_report_dialog.py`.
+- Validation: `ruff check` on all 9 touched files (`--select F821,F822,F823,E9,F63,F7,B023,F401,F841`) clean (`All checks passed!`); `QT_QPA_PLATFORM=offscreen python -m pytest tests/ -q --tb=short --timeout=30` (`714 passed in 62.34s`, 0 errors).
+
+### 2026-12-08 UTC - Fix Unparented Layer-Loading Timers and closeEvent Cleanup in MainWindow
+Status: **done** (Antigravity)
+- `src/valis_workstation/main_window.py`: Added `_is_headless()` guard around `ui/confirm_close` `QMessageBox.question`; replaced unparented `QTimer.singleShot` callbacks in `_load_registered_layers()` and `showEvent()` with parented `QTimer(self)` instances (`_layer_load_timer`, `_layer_progress_close_timer`, `_toolbar_adapt_timer`), `_closing`/`_layer_load_generation` guards, and `_cancel_layer_loading()` / `_stop_window_timers()` invoked in `closeEvent()` (also stopping `StatusDock._timing_timer`).
+- `tests/test_main_window_lifecycle.py`: Added regression tests verifying safe mid-load close without post-close `AttributeError`, empty-folder timer cancellation, timer cleanup, and headless `confirm_close` bypass.
+- Validation: `ruff check src/valis_workstation/main_window.py tests/test_main_window_lifecycle.py --select F821,F822,F823,E9,F63,F7,B023,F401,F841` clean (`All checks passed!`); `QT_QPA_PLATFORM=offscreen python -m pytest tests/ -q --tb=short` (659 passed in 45.44s, 0 errors).
+
+### 2026-12-05 UTC - Fix on_worker_failed TypeError Crash in show_error_dialog and Stop StatusDock Timing on Failure
+Status: **done** (Antigravity)
+- `src/valis_workstation/ui/dialogs/error_detail_dialog.py`: Added `technical_details: str = ""` parameter to `show_error_dialog()` (combining with `exception` traceback when both are provided) so `main_window_workflow.on_worker_failed()` no longer raises `TypeError` on worker failure; added `errors="replace"` when reading log excerpts.
+- `src/valis_workstation/ui/status_dock.py`: Updated `StatusDock.set_stage()` to clear `_run_started_at = None` on `failed` or `cancelled` stages so elapsed/ETA updates stop when a run terminates.
+- `tests/test_error_detail_dialog.py` & `tests/test_status_dock_timing.py`: Added headless regression tests for `show_error_dialog(..., technical_details=...)`, combined `exception` + `technical_details`, `on_worker_failed()` with `MainWindow`, and `StatusDock` timing freeze on `Failed`/`Cancelled`.
+- Validation: `ruff check src/ tests/ --select F821,F822,F823,E9,F63,F7,B023` clean (`All checks passed!`); `QT_QPA_PLATFORM=offscreen python -m pytest tests/ -q --tb=short` (656 passed in 47.61s, 0 errors).
+
+### 2026-12-05 UTC - WelcomePanel Accessibility Metadata, Object Names, Public Properties, Ergonomics Helpers, and MainWindow Property
+Status: **done** (Antigravity)
+- `src/valis_workstation/ui/welcome_panel.py`: Configured accessible name (`Welcome Panel`) and description on `WelcomePanel` and `WelcomeOpenButton`; standardized object names and accessible names (`WelcomeCard`, `WelcomeTitle`, `WelcomeIntro`, `WelcomeSteps`, `WelcomeStatus`); updated `set_slide_count()` to record `_slide_count` and clear `_status_label` text when reset to 0; exposed 7 public properties (`scroll_area`, `title_label`, `intro_label`, `status_label`, `open_button`, `steps_label`, `viewer_note_label`) and ergonomic helpers (`slide_count()`, `status_text()`, `is_status_visible()`, `open_button_text()`, `viewer_note_text()`, `trigger_open_folder()`).
+- `src/valis_workstation/main_window.py`: Exposed `welcome_panel` property on `MainWindow`.
+- `tests/test_welcome_panel_accessibility.py`: Added unit tests covering `WelcomePanel` accessibility, properties, slide count state transitions, `trigger_open_folder()`, and `MainWindow.welcome_panel`.
+- Validation: `ruff check src/ tests/ --select F821,F822,F823,E9,F63,F7,B023` clean; `QT_QPA_PLATFORM=offscreen python -m pytest tests/ -q --tb=short` (651 passed in 43.95s, 0 errors).
+
+### 2026-12-21 UTC - Audit: slide scan, validation, ROI export, error metrics, pipeline (nothing found)
+Status: **done** (Claude, audited, nothing changed in code)
+- Checked: `services/slide_scan.py`, `roi_export.py`, `error_metrics.py`, `valis_pipeline.py` (run path, cancel, disk checks), `utils/validation.py`, and the registration start path in `ui/main_window_workflow.py`.
+- Candidate looked at and rejected: a slide listed twice would pass the "at least 2 slides" check, but the only source of the list is `scan_slide_folder` (one folder, unique paths), so it cannot occur. `summarize_errors([])` reads as acceptable, but nothing outside tests calls it.
+- Validation: full suite 700 passed offscreen (`QT_QPA_PLATFORM=offscreen`, ~30 s).
+
+### 2026-12-20 UTC - Validation accepted folders named like slides and mis-reported duplicate entries
+Status: **done** (Claude)
+- Root cause: `validate_slides` only checked `exists()`, so a folder such as `scan.tif/` passed; the same path listed twice was reported as a "file name clash, VALIS will rename (HE_0, HE_1)" and its size counted twice.
+- Solution: folders are an error; duplicate paths give a plain "listed more than once" warning and are treated once. The folder check runs after the size checks so the existing stat-failure test stays meaningful.
+- Validation: 2 new tests in `tests/test_validation.py`; full suite 698 passed offscreen (PySide6 not loadable here, Qt-free tests only). PR: see PR description.
+
+### 2026-12-20 UTC - Slides differing only in letter case overwrote each other's output
+Status: **done** (Claude)
+- Root cause: VALIS dedupes slide names case-sensitively (`A.tif` -> `A`, `a.svs` -> `a`), so no `_0`/`_1` rename happens, but on Windows/macOS the output files `A.*` and `a.*` are the same file and the later slide silently overwrote the earlier one. `validate_slides` grouped by exact name only, so nothing warned.
+- Solution: `validate_slides` adds a second warning for names equal under `casefold()` (separate from the exact-clash warning, no double report). Manual updated.
+- Validation: 2 new tests in `tests/test_validation.py` (24 passed). Qt tests cannot run here (libEGL missing). PR: see PR description.
+
 ### 2026-12-18 - Merge Slides asked nothing before overwriting an existing output (Claude)
 - Status: Completed (started In Progress, same run)
 - Problem: the merged file is `<output name>.ome.tiff` in the output folder; an existing file with that name was silently replaced.

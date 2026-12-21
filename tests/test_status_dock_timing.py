@@ -44,3 +44,18 @@ def test_reset_clears_label_and_ticks_are_noop(dock):
     dock.reset_progress()
     dock._update_timing()
     assert dock._timing_label.text() == "Elapsed: 00:00:00 | ETA: --:--:--"
+
+
+@pytest.mark.parametrize("terminal_stage", ["Failed", "Cancelled"])
+def test_terminal_stage_stops_timing_updates(dock, terminal_stage):
+    dock.set_stage("Starting")
+    dock._run_started_at = time.time() - 45
+    dock.set_progress(25)
+    dock._update_timing()
+    snapshot = dock._timing_label.text()
+    assert "00:45" in snapshot
+
+    dock.set_stage(terminal_stage)
+    assert dock._run_started_at is None
+    dock._update_timing()
+    assert dock._timing_label.text() == snapshot

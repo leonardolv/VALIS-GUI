@@ -150,7 +150,7 @@ def run_app(repo_root: Path) -> int:
             )
             settings.setValue("first_run_completed", True)
             if hasattr(wizard, "should_open_tutorial") and wizard.should_open_tutorial():
-                QtCore.QTimer.singleShot(100, main_window._show_quick_tutorial)
+                main_window.schedule_quick_tutorial()
 
     splash.set_status("Ready")
 

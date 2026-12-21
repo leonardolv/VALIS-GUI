@@ -12,6 +12,8 @@ on:
       - "valis/**"
       - "scripts/smoke_windows_workstation.py"
       - "tests/test_registration_wizard.py"
+      - "tests/test_validation.py"
+      - "tests/test_main_window_lifecycle.py"
       - "tests/conftest.py"
       - "examples/example_datasets/ihc/ihc_[12].ome.tiff"
   workflow_dispatch:
@@ -44,6 +46,8 @@ jobs:
             /valis/
             /scripts/smoke_windows_workstation.py
             /tests/test_registration_wizard.py
+            /tests/test_validation.py
+            /tests/test_main_window_lifecycle.py
             /tests/conftest.py
             /examples/example_datasets/ihc/ihc_1.ome.tiff
             /examples/example_datasets/ihc/ihc_2.ome.tiff
@@ -75,7 +79,7 @@ jobs:
         run: |
           .\.venv\Scripts\python.exe -m pip install pytest pytest-qt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          .\.venv\Scripts\python.exe -m pytest -q tests/test_registration_wizard.py
+          .\.venv\Scripts\python.exe -m pytest -q tests/test_registration_wizard.py tests/test_validation.py tests/test_main_window_lifecycle.py
       - name: Register two bundled slides through the wizard
         timeout-minutes: 8
         shell: pwsh

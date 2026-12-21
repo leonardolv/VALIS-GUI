@@ -21,6 +21,10 @@ class DiagnosticsDialog(QtWidgets.QDialog):
         super().__init__(parent)
         self._repo_root = repo_root
         self._last_result = last_result
+        self._copy_reset_timer = QtCore.QTimer(self)
+        self._copy_reset_timer.setSingleShot(True)
+        self._copy_reset_timer.setInterval(2000)
+        self._copy_reset_timer.timeout.connect(self._restore_copy_btn_text)
         self.setObjectName("diagnosticsDialog")
         self.setAccessibleName("Diagnostics Dialog")
         self.setWindowTitle("Diagnostics")
@@ -75,14 +79,25 @@ class DiagnosticsDialog(QtWidgets.QDialog):
         # a second click inside the feedback window would otherwise capture
         # "Copied!" itself and leave the button stuck on it.
         self._copy_btn.setText("✓ Copied!")
+        self._copy_reset_timer.start(2000)
 
-        def _reset() -> None:
-            try:
-                self._copy_btn.setText(self._COPY_LABEL)
-            except RuntimeError:
-                pass
+    def _restore_copy_btn_text(self) -> None:
+        try:
+            self._copy_btn.setText(self._COPY_LABEL)
+        except RuntimeError:
+            pass
 
-        QtCore.QTimer.singleShot(2000, self, _reset)
+    def _stop_timers(self) -> None:
+        if self._copy_reset_timer.isActive():
+            self._copy_reset_timer.stop()
+
+    def done(self, result: int) -> None:
+        self._stop_timers()
+        super().done(result)
+
+    def closeEvent(self, event) -> None:
+        self._stop_timers()
+        super().closeEvent(event)
 
     def _populate(self, repo_root: Path, last_result: dict | None) -> None:
         settings = QtCore.QSettings("VALIS", "Workstation")

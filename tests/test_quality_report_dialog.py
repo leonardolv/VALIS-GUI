@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import os
-from pathlib import Path
 import pytest
 
 pytest.importorskip("PySide6")
@@ -142,3 +140,25 @@ def test_quality_report_dialog_empty_state_queries(qtbot):
     assert dialog.has_data() is False
     assert dialog.headers() == []
     assert dialog.cell_text(0, 0) == ""
+
+
+def test_quality_report_dialog_copy_timer_stops_on_reject_and_close(qtbot):
+    df = pd.DataFrame({"filename": ["slide_01.ndpi"], "mean_d_tform": [1.2]})
+    dialog = QualityReportDialog(df)
+    qtbot.addWidget(dialog)
+
+    assert dialog._copy_reset_timer.parent() is dialog
+    dialog.trigger_copy_table()
+    dialog.trigger_copy_table()
+    assert dialog.copy_table_button.text() == "✓ Copied!"
+    assert dialog._copy_reset_timer.isActive() is True
+
+    dialog.reject()
+    assert dialog._copy_reset_timer.isActive() is False
+
+    dialog.show()
+    dialog.trigger_copy_table()
+    assert dialog._copy_reset_timer.isActive() is True
+
+    dialog.close()
+    assert dialog._copy_reset_timer.isActive() is False

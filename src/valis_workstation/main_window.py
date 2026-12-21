@@ -4,6 +4,7 @@ import importlib
 import importlib.util
 import json
 import logging
+import os
 import time
 import zipfile
 from datetime import datetime
@@ -74,6 +75,15 @@ _KEY_TOP_SPLITTER = SplitterKeys.TOP_SPLITTER
 _KEY_OUTER_SPLITTER = SplitterKeys.OUTER_SPLITTER
 
 
+def _is_headless() -> bool:
+    """Return True when running under automated/offscreen test environments."""
+    return (
+        os.environ.get("QT_QPA_PLATFORM") == "offscreen"
+        or "PYTEST_CURRENT_TEST" in os.environ
+        or os.environ.get("HEADLESS") == "1"
+    )
+
+
 class MainWindow(QtWidgets.QMainWindow):
     def __init__(
         self,
@@ -100,6 +110,23 @@ class MainWindow(QtWidgets.QMainWindow):
         self._focus_mode_active = False
         self._focus_mode_restore_sizes: list[int] | None = None
         self._drag_active = False
+        self._closing = False
+        self._layer_load_generation = 0
+        self._active_layer_progress: QtWidgets.QProgressDialog | None = None
+        self._layer_load_timer = QtCore.QTimer(self)
+        self._layer_load_timer.setSingleShot(True)
+        self._layer_load_handler = None
+        self._layer_progress_close_timer = QtCore.QTimer(self)
+        self._layer_progress_close_timer.setSingleShot(True)
+        self._layer_progress_handler = None
+        self._toolbar_adapt_timer = QtCore.QTimer(self)
+        self._toolbar_adapt_timer.setSingleShot(True)
+        self._toolbar_adapt_timer.setInterval(0)
+        self._toolbar_adapt_timer.timeout.connect(self._adapt_toolbars_to_width)
+        self._quick_tutorial_timer = QtCore.QTimer(self)
+        self._quick_tutorial_timer.setSingleShot(True)
+        self._quick_tutorial_timer.setInterval(100)
+        self._quick_tutorial_timer.timeout.connect(self._show_quick_tutorial)
 
         self.setWindowTitle("VALIS Workstation")
         self.resize(1400, 900)
@@ -571,14 +598,55 @@ class MainWindow(QtWidgets.QMainWindow):
         dialog = WarpAnnotationsDialog(self._last_result["registrar"], output_dir, self)
         dialog.exec()
 
+    def _cancel_layer_loading(self) -> None:
+        """Stop pending registered-layer loading timers and close any open progress dialog."""
+        self._layer_load_generation += 1
+        for timer, handler_attr in (
+            (self._layer_load_timer, "_layer_load_handler"),
+            (self._layer_progress_close_timer, "_layer_progress_handler"),
+        ):
+            if timer.isActive():
+                timer.stop()
+            handler = getattr(self, handler_attr, None)
+            if handler is not None:
+                setattr(self, handler_attr, None)
+                try:
+                    timer.timeout.disconnect(handler)
+                except (RuntimeError, TypeError):
+                    pass
+        progress = self._active_layer_progress
+        self._active_layer_progress = None
+        if progress is not None:
+            try:
+                progress.close()
+            except RuntimeError:
+                pass
+
+    def _stop_window_timers(self) -> None:
+        """Stop active window and dock timers before closing."""
+        self._cancel_layer_loading()
+        if self._toolbar_adapt_timer.isActive():
+            self._toolbar_adapt_timer.stop()
+        if self._quick_tutorial_timer.isActive():
+            self._quick_tutorial_timer.stop()
+        status_dock = getattr(self, "_status_dock", None)
+        if status_dock is not None:
+            timing_timer = getattr(status_dock, "_timing_timer", None)
+            if timing_timer is not None and timing_timer.isActive():
+                timing_timer.stop()
+
     def _load_registered_layers(self, result: dict) -> None:
-        if not self._napari_available or self._viewer is None:
+        if self._closing or not self._napari_available or self._viewer is None:
             return
+
+        self._cancel_layer_loading()
+        generation = self._layer_load_generation
 
         progress = QtWidgets.QProgressDialog(
             "Loading registered output into viewer...", "Abort", 0, 0, self
         )
         progress.setWindowModality(QtCore.Qt.WindowModality.WindowModal)
+        self._active_layer_progress = progress
         progress.show()
 
         registered_dir = Path(result["registered_dir"])
@@ -617,16 +685,46 @@ class MainWindow(QtWidgets.QMainWindow):
         if not slides:
             progress.setLabelText("No registered image files found to load.")
             progress.setValue(1)
-            QtCore.QTimer.singleShot(800, progress.close)
+
+            def _close_empty_progress() -> None:
+                if self._closing or generation != self._layer_load_generation:
+                    return
+                if self._active_layer_progress is progress:
+                    self._active_layer_progress = None
+                try:
+                    progress.close()
+                except RuntimeError:
+                    pass
+
+            self._layer_progress_handler = _close_empty_progress
+            self._layer_progress_close_timer.timeout.connect(_close_empty_progress)
+            self._layer_progress_close_timer.start(800)
             return
 
         load_index = 0
 
         def _load_next() -> None:
             nonlocal load_index
+            if (
+                self._closing
+                or generation != self._layer_load_generation
+                or self._viewer is None
+            ):
+                if self._active_layer_progress is progress:
+                    self._active_layer_progress = None
+                try:
+                    progress.close()
+                except RuntimeError:
+                    pass
+                return
             if progress.wasCanceled() or load_index >= len(slides):
-                progress.setValue(len(slides))
-                progress.close()
+                try:
+                    progress.setValue(len(slides))
+                    progress.close()
+                except RuntimeError:
+                    pass
+                if self._active_layer_progress is progress:
+                    self._active_layer_progress = None
                 return
 
             slide_path = slides[load_index]
@@ -644,8 +742,11 @@ class MainWindow(QtWidgets.QMainWindow):
                 logger.exception("Failed to load registered slide %s", slide_path)
 
             load_index += 1
-            QtCore.QTimer.singleShot(0, _load_next)
+            if not self._closing and generation == self._layer_load_generation:
+                self._layer_load_timer.start(0)
 
+        self._layer_load_handler = _load_next
+        self._layer_load_timer.timeout.connect(_load_next)
         _load_next()
 
     def resizeEvent(self, event: QtGui.QResizeEvent) -> None:
@@ -657,7 +758,8 @@ class MainWindow(QtWidgets.QMainWindow):
     def showEvent(self, event: QtGui.QShowEvent) -> None:
         super().showEvent(event)
         # Toolbar buttons have their real size only once shown and polished.
-        QtCore.QTimer.singleShot(0, self._adapt_toolbars_to_width)
+        if not self._closing:
+            self._toolbar_adapt_timer.start()
 
     def _adapt_toolbars_to_width(self) -> None:
         """Icon-only toolbar buttons when the labelled ones would not fit.
@@ -697,7 +799,7 @@ class MainWindow(QtWidgets.QMainWindow):
         """Handle window close event with proper resource cleanup."""
         settings = QtCore.QSettings("VALIS", "Workstation")
         confirm_close = settings.value("ui/confirm_close", False, type=bool)
-        if confirm_close:
+        if confirm_close and not _is_headless():
             reply = QtWidgets.QMessageBox.question(
                 self,
                 "Confirm Close",
@@ -710,6 +812,8 @@ class MainWindow(QtWidgets.QMainWindow):
                 event.ignore()
                 return
 
+        self._closing = True
+        self._stop_window_timers()
         logger.info("Closing main window - initiating cleanup")
 
         # Save window state and splitter layout
@@ -1765,8 +1869,16 @@ class MainWindow(QtWidgets.QMainWindow):
             "Some preference changes require restarting the application to take effect.",
         )
 
+    def schedule_quick_tutorial(self, delay_ms: int = 100) -> None:
+        """Schedule opening the non-modal quick tutorial after startup."""
+        if self._closing:
+            return
+        self._quick_tutorial_timer.start(delay_ms)
+
     def _show_quick_tutorial(self) -> None:
         """Show the in-app quick tutorial wizard (non-modal)."""
+        if self._closing:
+            return
         from valis_workstation.ui.dialogs.quick_tutorial_dialog import (
             QuickTutorialDialog,
         )
@@ -1805,5 +1917,10 @@ class MainWindow(QtWidgets.QMainWindow):
     def layer_controls_dock(self) -> LayerControlsDock | None:
         """Public access to the layer controls dock widget, or None."""
         return self._layer_controls_dock
+
+    @property
+    def welcome_panel(self) -> WelcomePanel | None:
+        """Public access to the central welcome panel widget, or None."""
+        return getattr(self, "_welcome_panel", None)
 
 

@@ -5,8 +5,14 @@ from PySide6 import QtCore, QtWidgets
 
 
 class QualityReportDialog(QtWidgets.QDialog):
+    _COPY_LABEL = "Copy Table"
+
     def __init__(self, summary_df, parent: QtWidgets.QWidget | None = None) -> None:
         super().__init__(parent)
+        self._copy_reset_timer = QtCore.QTimer(self)
+        self._copy_reset_timer.setSingleShot(True)
+        self._copy_reset_timer.setInterval(1500)
+        self._copy_reset_timer.timeout.connect(self._restore_copy_btn_text)
         self.setObjectName("qualityReportDialog")
         self.setAccessibleName("Alignment Quality Report Dialog")
         self.setWindowTitle("Alignment Quality Report")
@@ -26,7 +32,7 @@ class QualityReportDialog(QtWidgets.QDialog):
         layout.addWidget(self._table)
 
         button_row = QtWidgets.QHBoxLayout()
-        self._copy_table_btn = QtWidgets.QPushButton("Copy Table")
+        self._copy_table_btn = QtWidgets.QPushButton(self._COPY_LABEL)
         self._copy_table_btn.setObjectName("qualityReportCopyTableBtn")
         self._copy_table_btn.setAccessibleName("Copy Quality Report Table to Clipboard")
         self._copy_table_btn.setToolTip("Copy entire quality report table as tab-delimited text to clipboard")
@@ -130,13 +136,25 @@ class QualityReportDialog(QtWidgets.QDialog):
 
         # Inline visual feedback
         self._copy_table_btn.setText("✓ Copied!")
-        QtCore.QTimer.singleShot(1500, self, self._restore_copy_btn_text)
+        self._copy_reset_timer.start(1500)
 
     def _restore_copy_btn_text(self) -> None:
         try:
-            self._copy_table_btn.setText("Copy Table")
+            self._copy_table_btn.setText(self._COPY_LABEL)
         except RuntimeError:
             pass
+
+    def _stop_timers(self) -> None:
+        if self._copy_reset_timer.isActive():
+            self._copy_reset_timer.stop()
+
+    def done(self, result: int) -> None:
+        self._stop_timers()
+        super().done(result)
+
+    def closeEvent(self, event) -> None:
+        self._stop_timers()
+        super().closeEvent(event)
 
     def _export_csv(self) -> None:
         out_path, _ = QtWidgets.QFileDialog.getSaveFileName(

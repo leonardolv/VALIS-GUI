@@ -6,6 +6,78 @@
 
 ## Completed
 
+### Task: Replace remaining QTimer.singleShot callbacks in app startup and dialogs with parented stop-on-close timers
+- **Completed**: 2026-12-21
+- **Problem / Root Cause**:
+  - `src/valis_workstation/app.py` scheduled `main_window._show_quick_tutorial` via an unparented `QtCore.QTimer.singleShot(100, ...)`, which could still fire if `MainWindow` closed before the 100 ms delay elapsed.
+  - `DiagnosticsDialog._copy_to_clipboard()`, `ErrorDetailDialog._copy_to_clipboard()`, and `QualityReportDialog._copy_table()` scheduled `QtCore.QTimer.singleShot(...)` callbacks for copy-button label restoration without restarting on rapid repeated clicks or stopping timers in `done()` / `closeEvent()`.
+- **Solution & Code Changes**:
+  - `src/valis_workstation/main_window.py` & `src/valis_workstation/app.py`:
+    - Added parented single-shot `self._quick_tutorial_timer = QtCore.QTimer(self)` and `schedule_quick_tutorial()`, guarded `_show_quick_tutorial()` on `self._closing`, stopped `_quick_tutorial_timer` in `_stop_window_timers()`, and replaced `QTimer.singleShot` in `app.py` with `main_window.schedule_quick_tutorial()`.
+  - `src/valis_workstation/ui/dialogs/diagnostics_dialog.py`, `src/valis_workstation/ui/dialogs/error_detail_dialog.py`, & `src/valis_workstation/ui/dialogs/quality_report.py`:
+    - Replaced `QTimer.singleShot` copy-reset callbacks with parented single-shot `self._copy_reset_timer = QtCore.QTimer(self)` instances restarted on repeat clicks and stopped via `_stop_timers()` in both `done()` and `closeEvent()`.
+  - `tests/test_main_window_lifecycle.py`, `tests/test_diagnostics_dialog.py`, `tests/test_error_detail_dialog.py`, & `tests/test_quality_report_dialog.py`:
+    - Added regression tests covering `schedule_quick_tutorial()` timer cancellation on `MainWindow.close()`, parented copy-reset timer lifecycle across `accept()`/`reject()` and `close()`, and removed two unused imports in `tests/test_quality_report_dialog.py`.
+- **Test Results & Verification Evidence**:
+  - `python -m ruff check src/valis_workstation/app.py src/valis_workstation/main_window.py src/valis_workstation/ui/dialogs/diagnostics_dialog.py src/valis_workstation/ui/dialogs/error_detail_dialog.py src/valis_workstation/ui/dialogs/quality_report.py tests/test_main_window_lifecycle.py tests/test_diagnostics_dialog.py tests/test_error_detail_dialog.py tests/test_quality_report_dialog.py --select F821,F822,F823,E9,F63,F7,B023,F401,F841`: `All checks passed!` (0 errors).
+  - `QT_QPA_PLATFORM=offscreen python -m pytest tests/ -q --tb=short --timeout=30`: `714 passed in 62.34s`, 0 errors.
+- **Status**: Completed
+
+### Task: Fix unparented layer-loading timers and closeEvent cleanup in MainWindow
+- **Completed**: 2026-12-08
+- **Problem / Root Cause**:
+  - `MainWindow._load_registered_layers()` (`src/valis_workstation/main_window.py`) scheduled unparented `QtCore.QTimer.singleShot` callbacks for `_load_next()` and empty-folder progress dialog dismissal, and `MainWindow.showEvent()` used an unparented `QTimer.singleShot` for `_adapt_toolbars_to_width()`. Closing `MainWindow` mid-load cleared `self._viewer = None` while queued callbacks remained active, risking post-close `AttributeError` or `RuntimeError`.
+  - `MainWindow.closeEvent()` also left `StatusDock._timing_timer` active and called `QtWidgets.QMessageBox.question()` without a headless guard when `ui/confirm_close` was enabled.
+- **Solution & Code Changes**:
+  - `src/valis_workstation/main_window.py`:
+    - Added `_is_headless()` helper and guarded `ui/confirm_close` `QMessageBox.question` in `closeEvent()`.
+    - Replaced unparented `QTimer.singleShot` calls with parented single-shot `QTimer(self)` instances (`_layer_load_timer`, `_layer_progress_close_timer`, `_toolbar_adapt_timer`), tracked `_closing` and `_layer_load_generation`, and added `_cancel_layer_loading()` and `_stop_window_timers()` invoked on `closeEvent()`.
+  - `tests/test_main_window_lifecycle.py`:
+    - Added regression tests covering mid-load close safety, empty-folder progress timer cancellation, timer cleanup on `close()`, and headless `confirm_close` bypass.
+- **Test Results & Verification Evidence**:
+  - `python -m ruff check src/valis_workstation/main_window.py tests/test_main_window_lifecycle.py --select F821,F822,F823,E9,F63,F7,B023,F401,F841`: 0 errors (`All checks passed!`).
+  - `QT_QPA_PLATFORM=offscreen python -m pytest tests/ -q --tb=short`: 659 passed in 45.44s, 0 errors.
+- **Status**: Completed
+
+### Task: Fix on_worker_failed TypeError crash in show_error_dialog and stop StatusDock timing on failure
+- **Completed**: 2026-12-05
+- **Problem / Root Cause**: `main_window_workflow.on_worker_failed()` (`src/valis_workstation/ui/main_window_workflow.py`) invoked `show_error_dialog(..., technical_details=technical_details, ...)` when registration failed, but `show_error_dialog()` (`src/valis_workstation/ui/dialogs/error_detail_dialog.py`) only accepted `(parent, error_message, exception=None, log_file=None)`, raising `TypeError` instead of displaying `ErrorDetailDialog`. Additionally, `StatusDock.set_stage()` (`src/valis_workstation/ui/status_dock.py`) left `_run_started_at` active on `Failed` and `Cancelled` stages, causing the 1 s timer to keep advancing the elapsed/ETA readout after failure.
+- **Solution & Code Changes**:
+  - `src/valis_workstation/ui/dialogs/error_detail_dialog.py`:
+    - Added `technical_details: str = ""` parameter to `show_error_dialog()`, combining it cleanly with any formatted `exception` traceback before constructing `ErrorDetailDialog`.
+    - Added `errors="replace"` when reading `log_file` excerpts to avoid `UnicodeDecodeError` on malformed log bytes.
+  - `src/valis_workstation/ui/status_dock.py`:
+    - Updated `StatusDock.set_stage()` to clear `_run_started_at = None` when transitioning to `failed` or `cancelled` so elapsed/ETA updates stop cleanly.
+  - `tests/test_error_detail_dialog.py`:
+    - Added regression tests covering `show_error_dialog(..., technical_details=...)`, combined `exception` + `technical_details`, and `main_window_workflow.on_worker_failed()` end-to-end with `MainWindow`; removed unused `os` import.
+  - `tests/test_status_dock_timing.py`:
+    - Added parametrized regression tests verifying `set_stage("Failed")` and `set_stage("Cancelled")` clear `_run_started_at` and freeze timing updates.
+- **Test Results & Verification Evidence**:
+  - `python -m ruff check src/valis_workstation/ui/dialogs/error_detail_dialog.py tests/test_error_detail_dialog.py tests/test_status_dock_timing.py`: 0 errors (`All checks passed!`).
+  - `python -m ruff check src/ tests/ --select F821,F822,F823,E9,F63,F7,B023`: 0 errors (`All checks passed!`).
+  - `python -m ruff check src/ tests/`: 185 pre-existing errors (down from 187 baseline; 0 new findings in touched code).
+  - `QT_QPA_PLATFORM=offscreen python -m pytest tests/ -q --tb=short`: 656 passed in 47.61s, 0 errors.
+- **Status**: Completed
+
+### Task: WelcomePanel accessibility metadata, object names, public properties, ergonomics helpers, and MainWindow property
+- **Completed**: 2026-12-05
+- **Problem / Root Cause**: `WelcomePanel` (`src/valis_workstation/ui/welcome_panel.py`) lacked `accessibleName` and `accessibleDescription` metadata, standardized object names on title/intro/steps/card controls, public widget properties, ergonomic slide count/status/button queries, a programmatic `trigger_open_folder()` action, and a `MainWindow.welcome_panel` accessor; `set_slide_count(0)` also left prior status text behind when hiding the banner.
+- **Solution & Code Changes**:
+  - `src/valis_workstation/ui/welcome_panel.py`:
+    - Configured accessible name (`Welcome Panel`) and description on `WelcomePanel`, plus accessible description on `WelcomeOpenButton`.
+    - Standardized object names and accessible names (`WelcomeCard`, `WelcomeTitle`, `WelcomeIntro`, `WelcomeSteps`, `WelcomeStatus`).
+    - Updated `set_slide_count()` to track `_slide_count` and clear `_status_label` text when `count <= 0`.
+    - Exposed 7 public widget properties (`scroll_area`, `title_label`, `intro_label`, `status_label`, `open_button`, `steps_label`, `viewer_note_label`).
+    - Added ergonomic query and trigger helpers (`slide_count()`, `status_text()`, `is_status_visible()`, `open_button_text()`, `viewer_note_text()`, `trigger_open_folder()`).
+  - `src/valis_workstation/main_window.py`:
+    - Exposed `welcome_panel` property on `MainWindow`.
+  - `tests/test_welcome_panel_accessibility.py`:
+    - Created dedicated unit tests covering accessibility metadata, object names, cursor shape, public properties, `set_slide_count()` transitions, `trigger_open_folder()`, and `MainWindow.welcome_panel`.
+- **Test Results & Verification Evidence**:
+  - `python -m ruff check src/ tests/ --select F821,F822,F823,E9,F63,F7,B023`: 0 errors (`All checks passed!`).
+  - `QT_QPA_PLATFORM=offscreen python -m pytest tests/ -q --tb=short`: 651 passed in 43.95s, 0 errors.
+- **Status**: Completed
+
 ### Task: SlidePreviewDock accessibility metadata, object names, public properties, ergonomics helpers, and action triggers
 - **Completed**: 2026-11-22
 - **Problem / Root Cause**: `SlidePreviewDock` lacked accessible descriptions, standardized object names for filter/sort/size controls, pointing hand cursors on interactive toggles/sliders, public widget properties, ergonomic state queries/setters for programmatic slide inspection/selection, and action triggers for automated navigation.

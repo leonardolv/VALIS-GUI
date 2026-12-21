@@ -75,6 +75,50 @@ class ValidationResult:
         return len(self.errors) > 0
 
 
+def _is_folder(path: Path) -> bool:
+    try:
+        return path.is_dir()
+    except OSError:
+        return False
+
+
+def validate_guided_output_names(slides: list[Path]) -> list[str]:
+    """Block known output collisions before a guided worker can create files.
+
+    VALIS's registration engine adds numbered suffixes to exact duplicate
+    stems; check the names *after* that step, including collisions with an
+    already-suffixed name. Compare case-insensitively for portable output.
+    """
+    errors = []
+    resolved: dict[Path, Path] = {}
+    groups: dict[str, list[Path]] = {}
+    for path in slides:
+        try:
+            identity = path.resolve()
+        except (OSError, RuntimeError):
+            identity = path.absolute()
+        if identity in resolved:
+            errors.append(f"Slide is listed more than once: {path.name}. Select distinct files.")
+            continue
+        resolved[identity] = path
+        groups.setdefault(valis_slide_name(path), []).append(path)
+
+    projected: dict[str, list[tuple[str, Path]]] = {}
+    for stem, paths in groups.items():
+        width = len(str(len(paths)))
+        for index, path in enumerate(paths):
+            name = stem if len(paths) == 1 else f"{stem}_{str(index).zfill(width)}"
+            projected.setdefault(name.casefold(), []).append((name, path))
+    for matches in projected.values():
+        if len(matches) > 1:
+            names = " + ".join(path.name for _, path in matches)
+            errors.append(
+                f"Output filename collision ({names}): their registered OME-TIFF names "
+                "would be identical on a case-insensitive filesystem. Rename a slide."
+            )
+    return errors
+
+
 def validate_slides(
     slides: list[Path], output_dir: Path, min_disk_space_gb: float = 10.0,
     *, probe_output: bool = True,
@@ -101,6 +145,16 @@ def validate_slides(
             f"{len(missing_files)} slide file(s) not found: {', '.join(f.name for f in missing_files[:3])}"
         )
 
+    # The same file listed twice would be registered twice and counted twice
+    # below; report it plainly and treat it once.
+    unique_slides = list(dict.fromkeys(slides))
+    if len(unique_slides) < len(slides):
+        warnings.append(
+            f"{len(slides) - len(unique_slides)} slide(s) are listed more than once "
+            f"and will be treated as a single slide."
+        )
+        slides = unique_slides
+
     # Check file formats (basic check - just extension)
     unsupported_files = [
         s for s in slides if not has_supported_extension(s)
@@ -124,6 +178,22 @@ def validate_slides(
             f"{len(clashes)} group(s) of slides share a file name once the "
             f"extension is ignored ({shown}). VALIS will rename them with a "
             f"numeric suffix (for example HE_0, HE_1) in its output."
+        )
+
+    # VALIS compares names case-sensitively, so A.tif and a.tif keep the names
+    # "A" and "a" - but Windows and macOS treat output files named A.* and a.*
+    # as the same file, so the second slide's results overwrite the first's.
+    by_folded: dict[str, set[str]] = {}
+    for name in by_stem:
+        by_folded.setdefault(name.casefold(), set()).add(name)
+    case_clashes = [sorted(v) for v in by_folded.values() if len(v) > 1]
+    if case_clashes:
+        shown = "; ".join(" / ".join(v) for v in case_clashes[:3])
+        warnings.append(
+            f"{len(case_clashes)} group(s) of slides differ only in upper/lower "
+            f"case ({shown}). Windows and macOS treat their output files as the "
+            f"same file, so one slide's results would overwrite the other's. "
+            f"Rename one of the slides."
         )
 
     # Calculate total size
@@ -185,6 +255,14 @@ def validate_slides(
                 f"{len(large_slides)} very large slide(s) detected (>5GB). "
                 f"Registration may require significant memory and time."
             )
+
+    # A folder named like a slide (``scan.tif/``) exists but cannot be read.
+    not_files = [s for s in slides if _is_folder(s)]
+    if not_files:
+        errors.append(
+            f"{len(not_files)} slide path(s) are folders, not files: "
+            f"{', '.join(f.name for f in not_files[:3])}"
+        )
 
     # Check if output path is a file (not a directory)
     if output_dir.exists() and not output_dir.is_dir():

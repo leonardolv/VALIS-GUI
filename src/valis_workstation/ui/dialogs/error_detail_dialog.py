@@ -24,6 +24,10 @@ class ErrorDetailDialog(QtWidgets.QDialog):
         parent: QtWidgets.QWidget | None = None,
     ) -> None:
         super().__init__(parent)
+        self._copy_reset_timer = QtCore.QTimer(self)
+        self._copy_reset_timer.setSingleShot(True)
+        self._copy_reset_timer.setInterval(2000)
+        self._copy_reset_timer.timeout.connect(self._restore_copy_btn_text)
         self.setObjectName("errorDetailDialog")
         self.setAccessibleName("Error Details Dialog")
         self.setAccessibleDescription("Dialog displaying error message, technical traceback, and action options")
@@ -133,18 +137,28 @@ Recent Log:
         try:
             # Captured once: a second click inside the feedback window must
             # not mistake "Copied!" for the real label.
-            original_text = self._COPY_LABEL
             target_btn.setText("✓ Copied!")
-
-            def _restore_text() -> None:
-                try:
-                    target_btn.setText(original_text)
-                except RuntimeError:
-                    pass
-
-            QtCore.QTimer.singleShot(2000, self, _restore_text)
+            self._copy_reset_timer.start(2000)
         except RuntimeError:
             pass
+
+    def _restore_copy_btn_text(self) -> None:
+        try:
+            self.copy_btn.setText(self._COPY_LABEL)
+        except RuntimeError:
+            pass
+
+    def _stop_timers(self) -> None:
+        if self._copy_reset_timer.isActive():
+            self._copy_reset_timer.stop()
+
+    def done(self, result: int) -> None:
+        self._stop_timers()
+        super().done(result)
+
+    def closeEvent(self, event) -> None:
+        self._stop_timers()
+        super().closeEvent(event)
 
     def _report_issue(self) -> None:
         """Open GitHub issues page."""
@@ -226,6 +240,7 @@ def show_error_dialog(
     error_message: str,
     exception: Exception | None = None,
     log_file: Path | None = None,
+    technical_details: str = "",
 ) -> None:
     """
     Show an enhanced error dialog with technical details.
@@ -235,28 +250,34 @@ def show_error_dialog(
         error_message: User-friendly error message
         exception: Optional exception object for technical details
         log_file: Optional path to log file for log excerpt
+        technical_details: Optional pre-formatted technical details or traceback text
     """
-    technical_details = ""
+    formatted_exception = ""
     if exception:
         import traceback
 
-        technical_details = "".join(
+        formatted_exception = "".join(
             traceback.format_exception(
                 type(exception), exception, exception.__traceback__
             )
         )
 
+    if technical_details and formatted_exception:
+        combined_details = f"{technical_details}\n\n{formatted_exception}"
+    else:
+        combined_details = technical_details or formatted_exception
+
     log_excerpt = ""
     if log_file and log_file.exists():
         try:
             # Read last 50 lines of log file
-            with open(log_file, "r", encoding="utf-8") as f:
+            with open(log_file, "r", encoding="utf-8", errors="replace") as f:
                 lines = f.readlines()
                 log_excerpt = "".join(lines[-50:])
         except Exception:
             logger.exception("Failed to read log file")
 
-    dialog = ErrorDetailDialog(error_message, technical_details, log_excerpt, parent)
+    dialog = ErrorDetailDialog(error_message, combined_details, log_excerpt, parent)
     if os.environ.get("QT_QPA_PLATFORM") == "offscreen" or os.environ.get("PYTEST_CURRENT_TEST"):
         return
     dialog.exec()

@@ -394,8 +394,12 @@ class StatusDock(QtWidgets.QDockWidget):
 
     def set_stage(self, stage: str) -> None:
         self._stage_label.setText(f"Stage: {stage}")
-        if stage.lower() in {"starting", "preparing pipeline"}:
+        normalized = stage.lower()
+        if normalized in {"starting", "preparing pipeline"}:
             self._run_started_at = time.time()
+        elif normalized in {"failed", "cancelled"}:
+            # Stop the 1 s timer from ticking after a run ends in failure or cancellation.
+            self._run_started_at = None
 
     def set_progress(self, value: int) -> None:
         value = max(0, min(100, value))
