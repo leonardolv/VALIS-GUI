@@ -72,7 +72,7 @@ class ProjectDock(QtWidgets.QDockWidget):
         self._list.setDefaultDropAction(QtCore.Qt.MoveAction)
         self._list.setAlternatingRowColors(True)
         # Elide long slide names with "..." instead of pushing layout
-        self._list.setTextElideMode(QtCore.Qt.TextElideMode.ElideRight)
+        self._list.setTextElideMode(QtCore.Qt.TextElideMode.ElideMiddle)
 
         # Clear all button
         self._clear_button = QtWidgets.QPushButton("Clear All")
