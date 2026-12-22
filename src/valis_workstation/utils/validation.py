@@ -82,8 +82,46 @@ def _is_folder(path: Path) -> bool:
         return False
 
 
+def validate_guided_output_names(slides: list[Path]) -> list[str]:
+    """Block known output collisions before a guided worker can create files.
+
+    VALIS's registration engine adds numbered suffixes to exact duplicate
+    stems; check the names *after* that step, including collisions with an
+    already-suffixed name. Compare case-insensitively for portable output.
+    """
+    errors = []
+    resolved: dict[Path, Path] = {}
+    groups: dict[str, list[Path]] = {}
+    for path in slides:
+        try:
+            identity = path.resolve()
+        except (OSError, RuntimeError):
+            identity = path.absolute()
+        if identity in resolved:
+            errors.append(f"Slide is listed more than once: {path.name}. Select distinct files.")
+            continue
+        resolved[identity] = path
+        groups.setdefault(valis_slide_name(path), []).append(path)
+
+    projected: dict[str, list[tuple[str, Path]]] = {}
+    for stem, paths in groups.items():
+        width = len(str(len(paths)))
+        for index, path in enumerate(paths):
+            name = stem if len(paths) == 1 else f"{stem}_{str(index).zfill(width)}"
+            projected.setdefault(name.casefold(), []).append((name, path))
+    for matches in projected.values():
+        if len(matches) > 1:
+            names = " + ".join(path.name for _, path in matches)
+            errors.append(
+                f"Output filename collision ({names}): their registered OME-TIFF names "
+                "would be identical on a case-insensitive filesystem. Rename a slide."
+            )
+    return errors
+
+
 def validate_slides(
-    slides: list[Path], output_dir: Path, min_disk_space_gb: float = 10.0
+    slides: list[Path], output_dir: Path, min_disk_space_gb: float = 10.0,
+    *, probe_output: bool = True,
 ) -> ValidationResult:
     """
     Validate slides before registration.
@@ -92,6 +130,7 @@ def validate_slides(
         slides: List of slide file paths
         output_dir: Output directory for registration results
         min_disk_space_gb: Minimum required disk space in GB
+        probe_output: Create/probe the output directory. Disable for a read-only review.
 
     Returns:
         ValidationResult with errors and warnings
@@ -229,19 +268,20 @@ def validate_slides(
     if output_dir.exists() and not output_dir.is_dir():
         errors.append("Output path exists as a file, not a directory")
 
-    # Check if output directory is writable (skipped when the path is a file:
-    # that was reported above and mkdir would only add a confusing duplicate)
-    try:
-        if output_dir.exists() and not output_dir.is_dir():
-            raise NotADirectoryError(str(output_dir))
-        output_dir.mkdir(parents=True, exist_ok=True)
-        test_file = output_dir / ".write_test"
-        test_file.touch()
-        test_file.unlink()
-    except NotADirectoryError:
-        pass  # already reported
-    except Exception as e:
-        errors.append(f"Output directory is not writable: {str(e)}")
+    if probe_output:
+        # Check if output directory is writable (skipped when the path is a file:
+        # that was reported above and mkdir would only add a confusing duplicate)
+        try:
+            if output_dir.exists() and not output_dir.is_dir():
+                raise NotADirectoryError(str(output_dir))
+            output_dir.mkdir(parents=True, exist_ok=True)
+            test_file = output_dir / ".write_test"
+            test_file.touch()
+            test_file.unlink()
+        except NotADirectoryError:
+            pass  # already reported
+        except Exception as e:
+            errors.append(f"Output directory is not writable: {str(e)}")
 
     is_valid = len(errors) == 0
     return ValidationResult(is_valid, warnings, errors)

@@ -9,6 +9,7 @@ from pathlib import Path
 from PySide6 import QtCore
 
 from valis_workstation.models.config import Config
+from valis_workstation.services.guided_output_validation import verify_guided_outputs
 from valis_workstation.services.valis_pipeline import run_valis_pipeline
 from valis_workstation.utils.exceptions import UserVisibleError
 from valis_workstation.utils.performance import get_performance_monitor
@@ -24,11 +25,14 @@ class ValisWorker(QtCore.QObject):
     failed = QtCore.Signal(str, str)
     cancelled = QtCore.Signal()
 
-    def __init__(self, config: Config, slides: list[Path], output_dir: Path) -> None:
+    def __init__(
+        self, config: Config, slides: list[Path], output_dir: Path, *, guided: bool = False,
+    ) -> None:
         super().__init__()
         self._config = config
         self._slides = slides
         self._output_dir = output_dir
+        self._guided = guided
         self._cancel_event = threading.Event()
 
     @property
@@ -41,6 +45,10 @@ class ValisWorker(QtCore.QObject):
             self._cancel_event.set()
         else:
             self._cancel_event.clear()
+
+    @property
+    def cancellation_requested(self) -> bool:
+        return self._cancel_event.is_set()
 
     def cancel(self) -> None:
         """Request cancellation of the registration (thread-safe)."""
@@ -66,6 +74,17 @@ class ValisWorker(QtCore.QObject):
                 self._output_dir,
                 **kwargs,
             )
+
+            if self._guided and not self.cancellation_requested:
+                self.stage_changed.emit("Verifying registered slides and summary")
+                try:
+                    verify_guided_outputs(
+                        result, self._output_dir, self._slides, self._cancel_event.is_set,
+                    )
+                except Exception as exc:
+                    raise UserVisibleError(
+                        f"Could not verify the guided registration outputs: {exc}"
+                    ) from exc
 
             if self._cancel_event.is_set():
                 logger.info("Registration cancelled")

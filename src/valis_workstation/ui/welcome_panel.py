@@ -23,6 +23,7 @@ class WelcomePanel(QtWidgets.QWidget):
     """
 
     open_folder_requested = QtCore.Signal()
+    guided_registration_requested = QtCore.Signal()
 
     def __init__(self, viewer_note: str = "", parent: QtWidgets.QWidget | None = None) -> None:
         super().__init__(parent)
@@ -94,6 +95,17 @@ class WelcomePanel(QtWidgets.QWidget):
         )
         self._open_button.clicked.connect(self.open_folder_requested.emit)
         layout.addWidget(self._open_button)
+
+        self._guided_button = QtWidgets.QPushButton("Register a Slide Set…")
+        self._guided_button.setObjectName("WelcomeGuidedRegistrationButton")
+        self._guided_button.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
+        self._guided_button.setAccessibleName("Register a slide set (guided)")
+        self._guided_button.setAccessibleDescription(
+            "Choose loaded slides, a folder, or the bundled example and review the plan before registering."
+        )
+        self._guided_button.setToolTip("Guided registration: choose slides and review a new output folder")
+        self._guided_button.clicked.connect(self.guided_registration_requested.emit)
+        layout.addWidget(self._guided_button)
 
         steps = "".join(
             f"<p><b>{i}. {name}</b> - {text}</p>"
@@ -176,6 +188,11 @@ class WelcomePanel(QtWidgets.QWidget):
     def open_button(self) -> QtWidgets.QPushButton:
         """Public access to the Open Slide Folder button."""
         return self._open_button
+
+    @property
+    def guided_button(self) -> QtWidgets.QPushButton:
+        """Optional guided registration action on the welcome page."""
+        return self._guided_button
 
     @property
     def steps_label(self) -> QtWidgets.QLabel:

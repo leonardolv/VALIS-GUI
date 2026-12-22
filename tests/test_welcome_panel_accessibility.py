@@ -33,6 +33,12 @@ def test_welcome_panel_accessibility_properties_and_ergonomics(qtbot) -> None:
     assert panel.open_button.accessibleName() == "Open slide folder"
     assert len(panel.open_button.accessibleDescription()) > 0
     assert panel.open_button.cursor().shape() == QtCore.Qt.CursorShape.PointingHandCursor
+    assert panel.guided_button.accessibleName() == "Register a slide set (guided)"
+    assert panel.guided_button.accessibleDescription()
+    guided = []
+    panel.guided_registration_requested.connect(lambda: guided.append(True))
+    panel.guided_button.click()
+    assert guided == [True]
     assert panel.viewer_note_label is not None
     assert panel.viewer_note_text() == "Optional Napari 3D viewer is not installed."
 
@@ -68,7 +74,10 @@ def test_welcome_panel_accessibility_properties_and_ergonomics(qtbot) -> None:
     assert triggered == [True]
 
 
-def test_main_window_exposes_welcome_panel_property(qtbot, tmp_path) -> None:
+def test_main_window_exposes_welcome_panel_property(qtbot, tmp_path, monkeypatch) -> None:
+    import importlib.util
+    real_find_spec = importlib.util.find_spec
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name, *a, **k: None if name == "napari" else real_find_spec(name, *a, **k))
     window = MainWindow(
         repo_root=tmp_path,
         log_emitter=QtLogEmitter(),
@@ -76,3 +85,34 @@ def test_main_window_exposes_welcome_panel_property(qtbot, tmp_path) -> None:
     )
     qtbot.addWidget(window)
     assert isinstance(window.welcome_panel, WelcomePanel)
+
+
+def test_welcome_and_toolbar_open_same_single_guided_task(qtbot, tmp_path, monkeypatch):
+    import importlib.util
+    from PySide6 import QtGui, QtWidgets
+    from valis_workstation.ui.dialogs.registration_wizard import RegistrationWizard
+
+    real_find_spec = importlib.util.find_spec
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name, *a, **k: None if name == "napari" else real_find_spec(name, *a, **k))
+    window = MainWindow(tmp_path, QtLogEmitter(), simple_elastix_available=False)
+    qtbot.addWidget(window)
+    window.show()
+    panel = window.welcome_panel
+    toolbar = window.findChild(QtWidgets.QToolBar, "QuickActionsToolbar")
+    action = window.findChild(QtGui.QAction, "registerSlideSetAction")
+    assert action in toolbar.actions()
+    assert panel.guided_button.isEnabled()
+    panel.guided_button.click()
+    first = window.findChild(RegistrationWizard, "registerSlideSetWizard")
+    assert first is not None and first.isVisible()
+    action.trigger()
+    assert [w for w in window.findChildren(RegistrationWizard) if w.isVisible()] == [first]
+    first.reject()
+    qtbot.wait(50)
+    window._set_registration_running(True)
+    assert not action.isEnabled()
+    assert not panel.guided_button.isEnabled()
+    window._set_registration_running(False)
+    assert action.isEnabled()
+    assert panel.guided_button.isEnabled()
+    assert not (tmp_path / "output").exists()

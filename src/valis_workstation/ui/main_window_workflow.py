@@ -8,6 +8,7 @@ from PySide6 import QtCore, QtWidgets
 
 from valis_workstation.models.config import Config
 from valis_workstation.ui.dialogs.error_detail_dialog import show_error_dialog
+from valis_workstation.ui.dialogs.registration_wizard import INCOMPLETE_MARKER, RegistrationWizard
 from valis_workstation.utils.validation import validate_slides, log_validation_result
 from valis_workstation.workers.valis_worker import ValisWorker
 
@@ -17,7 +18,37 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+def open_registration_wizard(window: MainWindow) -> None:
+    if getattr(window, "_worker_thread", None) is not None:
+        return
+    existing = window.findChild(RegistrationWizard, "registerSlideSetWizard")
+    if existing is not None and existing.isVisible():
+        existing.raise_()
+        existing.activateWindow()
+        return
+    wizard = RegistrationWizard(
+        window,
+        slides=window._project_dock.slides(),
+        config=window._properties_dock.config(),
+        output_root=window._repo_root / "output",
+        sample_dir=window._repo_root / "examples" / "example_datasets" / "ihc",
+    )
+    wizard.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose)
+
+    def start_guided_run() -> None:
+        context = wizard.run_context
+        if context is not None:
+            # Guided runs never resume into an incomplete destination.
+            window._last_run_context = None
+            start_registration_from_context(window, context)
+
+    wizard.accepted.connect(start_guided_run)
+    wizard.open()
+
+
 def start_registration(window: MainWindow) -> None:
+    if getattr(window, "_worker_thread", None) is not None:
+        return
     slides = window._project_dock.slides()
     if not slides:
         QtWidgets.QMessageBox.warning(window, "VALIS", "No slides to register.")
@@ -83,6 +114,8 @@ def start_registration_from_context(window: MainWindow, context: dict) -> None:
     config: Config = context["config"]
     output_dir: Path = context["output_dir"]
 
+    guided = bool(context.get("guided"))
+    window._guided_output_marker = output_dir / INCOMPLETE_MARKER if guided else None
     window._status_bar.showMessage(f"Starting registration of {len(slides)} slides...")
     window._set_workflow_step("Register")
     window._set_registration_running(True)
@@ -91,7 +124,10 @@ def start_registration_from_context(window: MainWindow, context: dict) -> None:
     logger.info("Starting registration with %d slides", len(slides))
 
     window._worker_thread = QtCore.QThread(window)
-    window._worker = ValisWorker(config, slides, output_dir)
+    window._worker = (
+        ValisWorker(config, slides, output_dir, guided=True)
+        if guided else ValisWorker(config, slides, output_dir)
+    )
     window._worker.moveToThread(window._worker_thread)
 
     window._worker_thread.started.connect(window._worker.run)
@@ -134,11 +170,13 @@ def cleanup_worker(window: MainWindow) -> None:
     window._set_registration_running(False)
     window._worker_thread = None
     window._worker = None
+    window._guided_output_marker = None
 
 
 def request_cancellation(window: MainWindow) -> None:
     """Handle user request to cancel registration."""
-    if not window._worker:
+    worker = window._worker
+    if worker is None:
         return
 
     reply = QtWidgets.QMessageBox.question(
@@ -152,9 +190,9 @@ def request_cancellation(window: MainWindow) -> None:
         QtWidgets.QMessageBox.StandardButton.No,
     )
 
-    if reply == QtWidgets.QMessageBox.StandardButton.Yes:
+    if reply == QtWidgets.QMessageBox.StandardButton.Yes and window._worker is worker:
         logger.info("User requested cancellation")
-        window._worker.cancel()
+        worker.cancel()
         window._status_bar.showMessage("Canceling registration...")
 
 
@@ -165,12 +203,12 @@ def on_worker_cancelled(window: MainWindow) -> None:
     window._status_dock.set_stage("Cancelled")
     window._set_workflow_step("Configure")
     window._status_bar.showMessage("Registration cancelled", 5000)
-    QtWidgets.QMessageBox.information(
-        window,
-        "VALIS",
-        "Registration was cancelled.\n"
-        "Slides processed so far remain in the output folder.",
-    )
+    marker = getattr(window, "_guided_output_marker", None)
+    if marker is not None:
+        message = f"Registration was cancelled. Partial results are marked incomplete in:\n{marker.parent}"
+    else:
+        message = "Registration was cancelled.\nSlides processed so far remain in the output folder."
+    QtWidgets.QMessageBox.information(window, "VALIS", message)
 
 
 def confirm_registration(window: MainWindow, slides: list[Path], output_dir: Path) -> bool:
@@ -264,6 +302,18 @@ def safe_total_size_bytes(slides: list[Path]) -> tuple[int, bool]:
 
 
 def on_worker_finished(window: MainWindow, result: dict) -> None:
+    marker = getattr(window, "_guided_output_marker", None)
+    if marker is not None:
+        # The worker already checked the files. A late cancellation may
+        # arrive while its finished signal is queued for the GUI thread.
+        if window._worker is not None and window._worker.cancellation_requested:
+            on_worker_cancelled(window)
+            return
+        try:
+            marker.unlink()
+        except OSError as exc:
+            on_worker_failed(window, f"Could not clear the incomplete marker: {exc}")
+            return
     logger.info("Registration completed")
     window._status_dock.set_progress(100)
     window._status_dock.set_stage("Complete")

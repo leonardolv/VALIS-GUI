@@ -127,6 +127,17 @@ def build_actions(window: MainWindow) -> None:
     run_action.triggered.connect(window._start_registration)
     file_menu.addAction(run_action)
 
+    guided_action = QtGui.QAction("Register a Slide Set…", window)
+    guided_action.setObjectName("registerSlideSetAction")
+    guided_action.setIcon(load_icon("checklist", window, QtWidgets.QStyle.StandardPixmap.SP_FileDialogDetailedView))
+    guided_action.setIconText("Guided")
+    _configure_action(window, guided_action, status_tip="Choose slides and review a new registration")
+    guided_action.triggered.connect(window._open_registration_wizard)
+    file_menu.addAction(guided_action)
+    wizard_button = window._project_dock.registration_wizard_button
+    wizard_button.setDefaultAction(guided_action)
+    wizard_button.show()
+
     cancel_action = QtGui.QAction("Cancel Registration", window)
     cancel_action.setIcon(
         load_icon("cancel", window, QtWidgets.QStyle.StandardPixmap.SP_DialogCancelButton)
@@ -266,6 +277,7 @@ def build_actions(window: MainWindow) -> None:
     open_recent_action.setIconText("Recent")
     resume_action.setIconText("Resume")
     quick_toolbar.addAction(open_action)
+    quick_toolbar.addAction(guided_action)
     quick_toolbar.addAction(run_action)
     quick_toolbar.addAction(cancel_action)
     quick_toolbar.addAction(open_recent_action)
@@ -439,7 +451,7 @@ def build_actions(window: MainWindow) -> None:
         export_roi_action,
         merge_action,
     ]
-    window._registration_run_actions = [run_action, resume_action]
+    window._registration_run_actions = [run_action, resume_action, guided_action]
     window._run_registration_action = run_action
     window._cancel_registration_action = cancel_action
 

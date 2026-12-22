@@ -118,6 +118,12 @@ class ProjectDock(QtWidgets.QDockWidget):
         layout.addWidget(self._filter_edit)
         layout.addWidget(self._empty_label)
         layout.addWidget(self._open_folder_button)
+        self.registration_wizard_button = QtWidgets.QToolButton()
+        self.registration_wizard_button.setObjectName("projectRegistrationWizardButton")
+        self.registration_wizard_button.setToolButtonStyle(QtCore.Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.registration_wizard_button.setProperty("panelAction", True)
+        self.registration_wizard_button.setVisible(False)
+        layout.addWidget(self.registration_wizard_button)
         layout.addWidget(self._list)
 
         actions_row = QtWidgets.QHBoxLayout()
