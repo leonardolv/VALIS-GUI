@@ -63,7 +63,6 @@ class LayerControlsDock(QtWidgets.QDockWidget):
         self._lock_check.setToolTip(
             "Prevent accidental visibility/opacity/colormap edits"
         )
-        toolbar.addWidget(self._lock_check)
 
         self._solo_btn = QtWidgets.QPushButton("Solo Selected")
         self._solo_btn.setObjectName("layerSoloBtn")
@@ -76,7 +75,6 @@ class LayerControlsDock(QtWidgets.QDockWidget):
         self._solo_btn.setEnabled(False)
         self._solo_btn.setToolTip("Show only the selected layer")
         self._solo_btn.clicked.connect(self._solo_selected)
-        toolbar.addWidget(self._solo_btn)
 
         self._reset_opacity_btn = QtWidgets.QPushButton("Reset Opacity")
         self._reset_opacity_btn.setObjectName("layerResetOpacityBtn")
@@ -91,7 +89,6 @@ class LayerControlsDock(QtWidgets.QDockWidget):
         self._reset_opacity_btn.setEnabled(False)
         self._reset_opacity_btn.setToolTip("Set all visible layers to 100% opacity")
         self._reset_opacity_btn.clicked.connect(self._reset_opacity)
-        toolbar.addWidget(self._reset_opacity_btn)
 
         self._show_all_btn = QtWidgets.QPushButton("Show All")
         self._show_all_btn.setObjectName("layerShowAllBtn")
@@ -104,8 +101,19 @@ class LayerControlsDock(QtWidgets.QDockWidget):
         self._show_all_btn.setEnabled(False)
         self._show_all_btn.setToolTip("Make all layers visible")
         self._show_all_btn.clicked.connect(self._show_all_layers)
-        toolbar.addWidget(self._show_all_btn)
         layout.addLayout(toolbar)
+
+        # Two short rows: on one line these needed more width than the sidebar can ever have,
+        # so Reset Opacity and Show All were out of sight.
+        actions = QtWidgets.QGridLayout()
+        actions.setSpacing(GRID_SPACING)
+        actions.addWidget(self._solo_btn, 0, 0)
+        actions.addWidget(self._show_all_btn, 0, 1)
+        actions.addWidget(self._reset_opacity_btn, 1, 0)
+        actions.addWidget(self._lock_check, 1, 1)
+        actions.setColumnStretch(0, 1)
+        actions.setColumnStretch(1, 1)
+        layout.addLayout(actions)
 
         self._table = QtWidgets.QTableWidget()
         self._table.setObjectName("layerTableWidget")
@@ -116,6 +124,9 @@ class LayerControlsDock(QtWidgets.QDockWidget):
             ["Visible", "Name", "Opacity", "Colormap"]
         )
         self._table.setAlternatingRowColors(True)
+        # Slide names often differ only at the end
+        self._table.setTextElideMode(QtCore.Qt.TextElideMode.ElideMiddle)
+        self._table.setWordWrap(False)
         self._table.verticalHeader().setVisible(False)
         self._table.verticalHeader().setDefaultSectionSize(26)
         self._table.setSelectionBehavior(
@@ -179,6 +190,7 @@ class LayerControlsDock(QtWidgets.QDockWidget):
             self._table.setCellWidget(row_idx, 0, visible)
 
             name_item = QtWidgets.QTableWidgetItem(layer_name)
+            name_item.setToolTip(layer_name)
             name_item.setFlags(
                 QtCore.Qt.ItemFlag.ItemIsSelectable | QtCore.Qt.ItemFlag.ItemIsEnabled
             )
@@ -215,7 +227,6 @@ class LayerControlsDock(QtWidgets.QDockWidget):
                 colormap_combo.setEnabled(False)
             self._table.setCellWidget(row_idx, 3, colormap_combo)
 
-        self._table.resizeColumnsToContents()
         self._apply_filter()
 
     def _on_visible_changed(self, layer, state: int) -> None:

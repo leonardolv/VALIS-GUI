@@ -147,6 +147,7 @@ QGroupBox::title {
 QListView, QTreeView, QListWidget, QTreeWidget,
 QTableWidget, QTableView {
     background-color: #0a0a0a;
+    alternate-background-color: #1c1c1c;
     border: 2px solid #ffffff;
     color: #ffffff;
 }

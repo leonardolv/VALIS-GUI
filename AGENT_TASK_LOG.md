@@ -6,6 +6,8 @@ work this file; always append, never overwrite another agent's entries.
 
 ## Completed
 
+### 2026-12-22T01:00Z - GUI-20261222-VA1 (Claude): Layers tab controls fit the sidebar; readable slide rows. Details in GUI_UX_TASK_LOG.md. PR open, not merged.
+
 - 2026-12-21 UTC (Claude): GUI-20261221-VA1, Merge Slides result dialogs moved to the GUI thread, with progress and cancel - see `GUI_UX_TASK_LOG.md`.
 
 ### 2026-12-21T10:35:00Z - Replace remaining QTimer.singleShot callbacks in app startup and dialogs with parented stop-on-close timers

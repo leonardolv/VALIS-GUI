@@ -6,6 +6,16 @@
 
 ## Completed
 
+### Task GUI-20261222-VA1: Layer buttons were cut off at every size, and every second slide name was unreadable on a light-mode PC
+- **Completed**: 2026-12-22 01:00 UTC, Claude, base `8d08bff`, branch `claude/ecstatic-bell-hka2gn`, PR open, not merged
+- **Problem / Root Cause**:
+  - The Layers tab put Search, Lock edits and three buttons on one line that needs about 540 px; the right sidebar is at most 520. Reset Opacity and Show All were never fully visible, and the Opacity and Colormap columns needed scrolling (`resizeColumnsToContents` overruled the stretching name column).
+  - The slide list had no colour for alternate rows, so Qt used the one from the system: white behind light text.
+  - The left sidebar could be 15 px narrower than its two buttons.
+- **Solution**: `layer_controls_dock.py` (search row plus a 2 x 2 grid, all four columns fit, names shortened in the middle with a tooltip), `adobe_dark.qss`, `high_contrast_overrides.qss`, `layout_constants.py` (left minimum 260), `project_dock.py`, Manual and Tutorial.
+- **Verification** (Linux, offscreen): new `tests/test_sidebar_fit.py`: 3 of 3 fail on the base, 3 pass now. Full suite 706 passed, 15 failed, 4 errors: the same tests fail on the base in this sandbox (10 need a model download that is blocked). Screenshot at 1280 x 650 inspected with stand-in layers, because the sandbox has no OpenGL for napari. Not checked on Windows.
+- **Status**: Completed
+
 ### Task GUI-20261221-VA1: Merge Slides opened its result dialog in the worker thread and had no progress or cancel
 - **Completed**: 2026-12-21 20:20 UTC
 - **Owner**: Claude (branch `claude/ecstatic-bell-5tptc0`, base `2f7ff9d`, PR open, not merged)

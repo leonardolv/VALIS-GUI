@@ -426,6 +426,8 @@ QTextEdit, QPlainTextEdit {
 /* ---- List & Tree Views ------------------------------------- */
 QListView, QTreeView, QListWidget, QTreeWidget {
     background-color: #282828;
+    /* Without this every second row takes the system colour: white behind light text on a light-mode PC */
+    alternate-background-color: #2e2e2e;
     border: 1px solid #4a4a4a;
     border-radius: 4px;
     outline: 0;

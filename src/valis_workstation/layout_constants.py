@@ -9,7 +9,7 @@ change.
 from __future__ import annotations
 
 # ── Left sidebar (Project + Slide Preview tabs) ────────────────
-LEFT_SIDEBAR_MIN: int = 240
+LEFT_SIDEBAR_MIN: int = 260
 LEFT_SIDEBAR_INIT: int = 280
 LEFT_SIDEBAR_MAX: int = 420
 
