@@ -36,6 +36,21 @@ registration). Review the settings, warnings, and output path, then select
 may leave partial files marked as incomplete. On success, use the normal
 Review tools to assess alignment and open the output folder.
 
+## Reproduce the bundled IHC demo
+
+1. Start Workstation using the Windows commands above. Choose **Guided → Use example slides**. The project name is **IHC Example**; the two included slides should appear in the list.
+2. Select **Choose destination…** and choose a writable parent folder. Use a parent that does not already contain an `IHC Example` folder, or set a unique project name. The wizard never replaces an existing project.
+3. Select **Next** and confirm the review lists both slides, the intended output and **Bundled example (CPU rigid)**. Select **Register**.
+4. In **Review**, verify both registered layers are listed: `Registered: ihc_1.ome.tiff` and `Registered: ihc_2.ome.tiff`. Use **Blink** to compare alignment, or **Open output folder** to inspect the two registered images and the registration summary CSV.
+
+For a repeatable, isolated Windows check that also verifies the loaded layer pixels, run:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/smoke_windows_workstation.py --guided
+```
+
+This offscreen check exercises the two sample slides in CPU rigid mode. It is not a GPU, non-rigid registration, or interactive viewer test.
+
 ## Basic workflow
 
 ### Step 1: Open Slides
