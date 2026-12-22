@@ -6,6 +6,8 @@ work this file; always append, never overwrite another agent's entries.
 
 ## Completed
 
+- 2026-12-22T23:47:00Z | Dot | GUI-20261222-guided-review-context | fix/guided-review-project-context | base 7b9a73af | Guided review clarifies separate slide list, with no mutation of project inputs/settings. See GUI log. Local 76 targeted + 17 at 150% passed; Windows real smoke awaiting draft CI.
+
 ### 2026-12-22T01:00Z - GUI-20261222-VA1 (Claude): Layers tab controls fit the sidebar; readable slide rows. Details in GUI_UX_TASK_LOG.md. PR open, not merged.
 
 - 2026-12-21 UTC (Claude): GUI-20261221-VA1, Merge Slides result dialogs moved to the GUI thread, with progress and cancel - see `GUI_UX_TASK_LOG.md`.

@@ -6,6 +6,10 @@
 
 ## Completed
 
+### 2026-12-22T23:47:00Z - GUI-20261222-guided-review-context (Dot)
+- Guided runs intentionally retain the original Project list and settings. The empty state previously said No slides yet even when the guided run finished. Label the list Project slides, explain separate guided inputs, and show a completion hint. Normal runs retain their existing Review hint. No registration/output logic changed.
+- Independent review confirmed no production overlap with #79; two new tests failed on base at the missing hint, passed on patch, and a normal-run control passed. Local isolated PySide6 GUI/reader/validation/lifecycle suites: 76 passed; 17 compact/accessibility tests passed at 150% scale. Actual themed 1280x650 mock-result layout inspected, not a real local registration. Full engine suite not run. Added actual guided Windows smoke assertion and focused CI tests; draft CI pending.
+
 ### Task GUI-20261222-VA1: Layer buttons were cut off at every size, and every second slide name was unreadable on a light-mode PC
 - **Completed**: 2026-12-22 01:00 UTC, Claude, base `8d08bff`, branch `claude/ecstatic-bell-hka2gn`, PR open, not merged
 - **Problem / Root Cause**:

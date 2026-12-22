@@ -74,6 +74,44 @@ class TestWorkflowStrip:
         assert "Blink" in win._workflow_hint.text()
 
 
+@pytest.mark.parametrize("count", [0, 2])
+def test_guided_review_distinguishes_project_inputs(win, tmp_path, monkeypatch, count):
+    from valis_workstation.ui import main_window_workflow as workflow
+
+    _set_slides(win, count)
+    original_slides = win.project_dock.slides()
+    original_config = win.properties_dock.config()
+    marker = tmp_path / "incomplete"
+    marker.touch()
+    win._guided_output_marker = marker
+    loaded = []
+    monkeypatch.setattr(win, "_load_registered_layers", loaded.append)
+    result = {"output_dir": tmp_path}
+    workflow.on_worker_finished(win, result)
+    assert win.project_dock.slides() == original_slides
+    assert win.properties_dock.config() == original_config
+    assert not marker.exists()
+    assert win._last_result is result
+    assert loaded == [result]
+    assert win._workflow_labels["Review"].property("active") is True
+    assert "Project slide list is unchanged" in win._workflow_hint.text()
+    assert "Layers" in win._workflow_hint.text()
+    assert "No project slides loaded" in win.project_dock.empty_label.text()
+    assert "separate slide set" in win.project_dock.empty_label.text()
+    win._set_workflow_step("Configure")
+    assert "Project slide list is unchanged" not in win._workflow_hint.text()
+
+
+def test_normal_review_retains_standard_hint(win, tmp_path, monkeypatch):
+    from valis_workstation.ui import main_window_workflow as workflow
+
+    _set_slides(win, 2)
+    monkeypatch.setattr(win, "_load_registered_layers", lambda result: None)
+    workflow.on_worker_finished(win, {"output_dir": tmp_path})
+    assert win._workflow_hint.text() == win._WORKFLOW_HINTS["Review"]
+    assert win.project_dock.slide_count() == 2
+
+
 class TestRunAvailability:
     def test_run_disabled_until_two_slides_with_reason(self, win) -> None:
         run = win._run_registration_action

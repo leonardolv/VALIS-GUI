@@ -189,6 +189,8 @@ def main() -> None:
                 review = window._workflow_labels.get("Review")
                 if review is None or review.property("active") is not True:
                     raise RuntimeError("The Review step is not active.")
+                if window.project_dock.slides() or "Project slide list is unchanged" not in window._workflow_hint.text():
+                    raise RuntimeError("Guided Review did not distinguish project slides from guided inputs.")
                 if not window._result_actions or not all(a.isEnabled() for a in window._result_actions):
                     raise RuntimeError("The Review tools are not enabled.")
 

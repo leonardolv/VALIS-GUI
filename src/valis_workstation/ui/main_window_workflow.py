@@ -320,6 +320,13 @@ def on_worker_finished(window: MainWindow, result: dict) -> None:
     window._last_result = result
     window._update_tools_enabled()
     window._set_workflow_step("Review")
+    if marker is not None:
+        hint = getattr(window, "_workflow_hint", None)
+        if hint is not None:
+            hint.setText(
+                "Guided registration complete. The Project slide list is unchanged. "
+                "Check alignment in Layers, Blink or Quality Report."
+            )
     window._load_registered_layers(result)
     window._status_bar.showMessage("Registration completed successfully", 5000)
     if hasattr(window, "_open_output_folder_link"):
