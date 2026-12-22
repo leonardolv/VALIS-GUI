@@ -4,6 +4,8 @@ work this file; always append, never overwrite another agent's entries.
 
 ## In Progress
 
+- 2026-12-22T22:16:53.891Z - Dot, GUI-20261223-VA1; branch feat/guided-review-transparency, base 7b9a73af. Clarify existing guided registration fallbacks and requested settings; no pipeline, source, numerical or output-format changes. Full GUI CI pending; local attached cloud is read-only and lacks PySide6. Python syntax checked. See draft PR for exact test status.
+
 ## Completed
 
 ### 2026-12-22T01:00Z - GUI-20261222-VA1 (Claude): Layers tab controls fit the sidebar; readable slide rows. Details in GUI_UX_TASK_LOG.md. PR open, not merged.
