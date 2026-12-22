@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/windows-workstation.yml"
       - "requirements-windows.txt"
+      - "QUICK_START.md"
       - "pyproject.toml"
       - "run_valis_workstation.py"
       - "src/valis_workstation/**"
