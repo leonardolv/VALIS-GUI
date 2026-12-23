@@ -18,6 +18,20 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+def _is_window_closing_or_deleted(window: object) -> bool:
+    """Return True when the window is closing or its C++ QObject was deleted."""
+    if bool(getattr(window, "_closing", False)):
+        return True
+    try:
+        import shiboken6
+
+        if isinstance(window, QtCore.QObject) and not shiboken6.isValid(window):
+            return True
+    except Exception:
+        pass
+    return False
+
+
 def open_registration_wizard(window: MainWindow) -> None:
     if getattr(window, "_worker_thread", None) is not None:
         return
@@ -130,12 +144,27 @@ def start_registration_from_context(window: MainWindow, context: dict) -> None:
     )
     window._worker.moveToThread(window._worker_thread)
 
+    def _on_started() -> None:
+        if _is_window_closing_or_deleted(window):
+            return
+        window._status_dock.set_progress(0)
+        window._status_dock.set_stage("Starting")
+        window._status_dock.show_cancel_button(True)
+
+    def _on_progress(value: int) -> None:
+        if _is_window_closing_or_deleted(window):
+            return
+        window._status_dock.set_progress(value)
+
+    def _on_stage(stage: str) -> None:
+        if _is_window_closing_or_deleted(window):
+            return
+        window._status_dock.set_stage(stage)
+
     window._worker_thread.started.connect(window._worker.run)
-    window._worker.started.connect(lambda: window._status_dock.set_progress(0))
-    window._worker.started.connect(lambda: window._status_dock.set_stage("Starting"))
-    window._worker.started.connect(lambda: window._status_dock.show_cancel_button(True))
-    window._worker.progress.connect(window._status_dock.set_progress)
-    window._worker.stage_changed.connect(window._status_dock.set_stage)
+    window._worker.started.connect(_on_started)
+    window._worker.progress.connect(_on_progress)
+    window._worker.stage_changed.connect(_on_stage)
     window._worker.finished.connect(window._on_worker_finished)
     window._worker.failed.connect(window._on_worker_failed)
     window._worker.cancelled.connect(window._on_worker_cancelled)
@@ -166,11 +195,13 @@ def resume_last_registration(window: MainWindow) -> None:
 
 
 def cleanup_worker(window: MainWindow) -> None:
-    window._status_dock.show_cancel_button(False)
-    window._set_registration_running(False)
     window._worker_thread = None
     window._worker = None
     window._guided_output_marker = None
+    if _is_window_closing_or_deleted(window):
+        return
+    window._status_dock.show_cancel_button(False)
+    window._set_registration_running(False)
 
 
 def request_cancellation(window: MainWindow) -> None:
@@ -198,6 +229,8 @@ def request_cancellation(window: MainWindow) -> None:
 
 def on_worker_cancelled(window: MainWindow) -> None:
     """Handle worker cancellation."""
+    if _is_window_closing_or_deleted(window):
+        return
     logger.info("Registration cancelled")
     window._status_dock.reset_progress()
     window._status_dock.set_stage("Cancelled")
@@ -302,6 +335,8 @@ def safe_total_size_bytes(slides: list[Path]) -> tuple[int, bool]:
 
 
 def on_worker_finished(window: MainWindow, result: dict) -> None:
+    if _is_window_closing_or_deleted(window):
+        return
     marker = getattr(window, "_guided_output_marker", None)
     if marker is not None:
         # The worker already checked the files. A late cancellation may
@@ -328,6 +363,8 @@ def on_worker_finished(window: MainWindow, result: dict) -> None:
 
 
 def on_worker_failed(window: MainWindow, message: str, technical_details: str = "") -> None:
+    if _is_window_closing_or_deleted(window):
+        return
     logger.error("Registration failed: %s", message)
     window._status_dock.set_stage("Failed")
     window._set_workflow_step("Configure")

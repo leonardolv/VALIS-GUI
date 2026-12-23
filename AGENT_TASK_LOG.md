@@ -6,6 +6,12 @@ work this file; always append, never overwrite another agent's entries.
 
 ## Completed
 
+### 2026-12-23 - Guard ValisWorker registration callbacks against closed/deleted MainWindow
+Status: **done** (Antigravity)
+- `src/valis_workstation/ui/main_window_workflow.py` & `src/valis_workstation/main_window.py`: Added `_is_window_closing_or_deleted(window)` checks across `on_worker_finished`, `on_worker_failed`, `on_worker_cancelled`, `cleanup_worker`, and worker progress/stage/started hooks; reset `self._closing = False` in `MainWindow.showEvent()`.
+- `tests/test_main_window_lifecycle.py`: Added `test_registration_worker_callbacks_guarded_after_close_and_delete`.
+- Validation: `ruff check` on touched files (`All checks passed!`); `QT_QPA_PLATFORM=offscreen python -m pytest tests/test_main_window_lifecycle.py -q --tb=short` (`5 passed in 11.37s`); 5 pre-existing failures in `test_registration_wizard.py` / `test_sidebar_fit.py` verified failing identically on `origin/main` (`7b9a73a`).
+
 ### 2026-12-22T01:00Z - GUI-20261222-VA1 (Claude): Layers tab controls fit the sidebar; readable slide rows. Details in GUI_UX_TASK_LOG.md. PR open, not merged.
 
 - 2026-12-21 UTC (Claude): GUI-20261221-VA1, Merge Slides result dialogs moved to the GUI thread, with progress and cancel - see `GUI_UX_TASK_LOG.md`.

@@ -6,6 +6,25 @@
 
 ## Completed
 
+### Task: Guard ValisWorker registration callbacks against closed/deleted MainWindow
+- **Completed**: 2026-12-23
+- **Problem / Root Cause**:
+  - `src/valis_workstation/ui/main_window_workflow.py` (`on_worker_finished`, `on_worker_failed`, `on_worker_cancelled`, `cleanup_worker`, and `start_registration_from_context` `started`/`progress`/`stage_changed` lambdas) did not check whether `MainWindow` was closing (`_closing`) or C++-deleted (`shiboken6.isValid`), allowing late worker signals arriving during or after window close to mutate destroyed UI widgets or show completion/error dialogs.
+  - `MainWindow.showEvent()` (`src/valis_workstation/main_window.py`) did not reset `self._closing = False` if a closed window was shown again.
+- **Solution & Code Changes**:
+  - `src/valis_workstation/ui/main_window_workflow.py`:
+    - Added `_is_window_closing_or_deleted(window)` checking `window._closing` and `shiboken6.isValid(window)`.
+    - Guarded `on_worker_finished`, `on_worker_failed`, `on_worker_cancelled`, `cleanup_worker` (while still clearing `_worker_thread`/`_worker`/`_guided_output_marker`), and `_on_started`/`_on_progress`/`_on_stage` callbacks.
+  - `src/valis_workstation/main_window.py`:
+    - Reset `self._closing = False` in `showEvent()`.
+  - `tests/test_main_window_lifecycle.py`:
+    - Added `test_registration_worker_callbacks_guarded_after_close_and_delete` verifying no-op safety after `close()` and `deleteLater()` + `DeferredDelete` flush.
+- **Test Results & Verification Evidence** (`QT_QPA_PLATFORM=offscreen`):
+  - `python -m ruff check src/valis_workstation/ui/main_window_workflow.py src/valis_workstation/main_window.py tests/test_main_window_lifecycle.py --select F821,F822,F823,E9,F63,F7,B023,F401,F841`: `All checks passed!` (0 errors).
+  - `python -m pytest tests/test_main_window_lifecycle.py -q --tb=short`: `5 passed in 11.37s`.
+  - Full suite (pre-DeferredDelete test fix) + targeted batch (`test_main_window_lifecycle.py`, `test_error_detail_dialog.py`, `test_merge_slides_run.py`, `test_all_features.py`): 735 passed on full run; 5 pre-existing failures (`3` `pyvips` missing in `test_registration_wizard.py`, `2` Windows font-width in `test_sidebar_fit.py`) verified failing identically on `origin/main` (`7b9a73a`).
+- **Status**: Completed
+
 ### Task GUI-20261222-VA1: Layer buttons were cut off at every size, and every second slide name was unreadable on a light-mode PC
 - **Completed**: 2026-12-22 01:00 UTC, Claude, base `8d08bff`, branch `claude/ecstatic-bell-hka2gn`, PR open, not merged
 - **Problem / Root Cause**:
