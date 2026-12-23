@@ -6,6 +6,22 @@
 
 ## Completed
 
+### Task: Fit ProjectDock buttons and LayerControlsDock table columns within minimum sidebar widths on Windows (GUI-20261223-sidebar-fit)
+- **Completed**: 2026-12-23
+- **Problem / Root Cause**:
+  - `ProjectDock` (`src/valis_workstation/ui/project_dock.py`) placed `Remove Selected` and `Clear All` side-by-side in an `QHBoxLayout`, forcing `minimumSizeHint().width()` to 382 px against `LEFT_SIDEBAR_MIN = 260` px on Windows.
+  - `LayerControlsDock` (`src/valis_workstation/ui/layer_controls_dock.py`) placed `Solo Selected` (194 px) beside `Lock edits` (142 px), exceeding `RIGHT_SIDEBAR_MIN = 340` px (354 px, 16 px horizontal scrollbar overflow), and used `ResizeToContents` on `Visible` and `Opacity` widget columns, defaulting each to 105 px and pushing `Opacity` and `Colormap` off-screen.
+- **Solution & Code Changes**:
+  - `src/valis_workstation/ui/project_dock.py`:
+    - Stacked `Remove Selected` and `Clear All` vertically in a `QVBoxLayout` so `ProjectDock` fits cleanly inside `LEFT_SIDEBAR_MIN` (260 px).
+  - `src/valis_workstation/ui/layer_controls_dock.py`:
+    - Arranged action buttons across 3 compact grid rows (`Show All` + `Lock edits` on row 0, `Solo Selected` spanning row 1, `Reset Opacity` spanning row 2) so all controls fit within 340 px.
+    - Lowered table header `minimumSectionSize` to 32 px and set `Fixed` widths on `Visible` (54 px) and `Opacity` (68 px) while keeping `Name` stretched (`ElideMiddle`) and `Colormap` sized to contents.
+- **Test Results & Verification Evidence** (`QT_QPA_PLATFORM=offscreen`, `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`):
+  - `python -m ruff check src/valis_workstation/ui/project_dock.py src/valis_workstation/ui/layer_controls_dock.py --select F821,F822,F823,E9,F63,F7,B023,F401,F841,F811`: `All checks passed!` (0 errors).
+  - `.venv\Scripts\python.exe -u -m pytest -p pytestqt.plugin tests/test_sidebar_fit.py tests/test_project_dock_accessibility.py tests/test_layer_controls_dock_accessibility.py tests/test_gui_components.py tests/test_main_window_lifecycle.py -q --tb=short`: `37 passed in 4.54s` (0 failures, 0 errors).
+- **Status**: Completed
+
 ### Task: Guard ValisWorker registration callbacks against closed/deleted MainWindow
 - **Completed**: 2026-12-23
 - **Problem / Root Cause**:

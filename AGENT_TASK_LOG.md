@@ -6,6 +6,12 @@ work this file; always append, never overwrite another agent's entries.
 
 ## Completed
 
+### 2026-12-23 - Fit ProjectDock and LayerControlsDock within minimum sidebar widths (GUI-20261223-sidebar-fit)
+Status: **done** (Antigravity)
+- `src/valis_workstation/ui/project_dock.py`: Stacked `Remove Selected` and `Clear All` vertically so `ProjectDock` fits within `LEFT_SIDEBAR_MIN` (260 px).
+- `src/valis_workstation/ui/layer_controls_dock.py`: Rearranged action grid rows and sized `Visible` (54 px) / `Opacity` (68 px) fixed columns with `Name` stretched and `Colormap` sized to contents so all controls and columns fit within `RIGHT_SIDEBAR_MIN` (340 px) without horizontal scrolling.
+- Validation: `ruff check` clean; `QT_QPA_PLATFORM=offscreen PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv\Scripts\python.exe -u -m pytest -p pytestqt.plugin tests/test_sidebar_fit.py tests/test_project_dock_accessibility.py tests/test_layer_controls_dock_accessibility.py tests/test_gui_components.py tests/test_main_window_lifecycle.py -q --tb=short` (`37 passed in 4.54s`). See `GUI_UX_TASK_LOG.md`.
+
 ### 2026-12-23 - Guard ValisWorker registration callbacks against closed/deleted MainWindow
 Status: **done** (Antigravity)
 - `src/valis_workstation/ui/main_window_workflow.py` & `src/valis_workstation/main_window.py`: Added `_is_window_closing_or_deleted(window)` checks across `on_worker_finished`, `on_worker_failed`, `on_worker_cancelled`, `cleanup_worker`, and worker progress/stage/started hooks; reset `self._closing = False` in `MainWindow.showEvent()`.
