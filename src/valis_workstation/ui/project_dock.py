@@ -126,11 +126,12 @@ class ProjectDock(QtWidgets.QDockWidget):
         layout.addWidget(self.registration_wizard_button)
         layout.addWidget(self._list)
 
-        actions_row = QtWidgets.QHBoxLayout()
-        actions_row.setSpacing(GRID_SPACING)
-        actions_row.addWidget(self._remove_selected_button)
-        actions_row.addWidget(self._clear_button)
-        layout.addLayout(actions_row)
+        # Stack action buttons vertically so the dock fits inside LEFT_SIDEBAR_MIN (260 px).
+        actions_col = QtWidgets.QVBoxLayout()
+        actions_col.setSpacing(GRID_SPACING)
+        actions_col.addWidget(self._remove_selected_button)
+        actions_col.addWidget(self._clear_button)
+        layout.addLayout(actions_col)
         self.setWidget(container)
 
         self._update_title()

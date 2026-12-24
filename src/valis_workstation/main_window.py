@@ -761,10 +761,10 @@ class MainWindow(QtWidgets.QMainWindow):
         self._adapt_toolbars_to_width()
 
     def showEvent(self, event: QtGui.QShowEvent) -> None:
+        self._closing = False
         super().showEvent(event)
         # Toolbar buttons have their real size only once shown and polished.
-        if not self._closing:
-            self._toolbar_adapt_timer.start()
+        self._toolbar_adapt_timer.start()
 
     def _adapt_toolbars_to_width(self) -> None:
         """Icon-only toolbar buttons when the labelled ones would not fit.

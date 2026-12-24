@@ -106,3 +106,42 @@ def test_quick_tutorial_timer_stops_on_close_without_opening_dialog(
     win._show_quick_tutorial()
     QtWidgets.QApplication.processEvents()
     assert getattr(win, "_quick_tutorial_dialog", None) is None
+
+
+def test_registration_worker_callbacks_guarded_after_close_and_delete(
+    qtbot, tmp_path, monkeypatch
+) -> None:
+    """Registration worker callbacks must be safe no-ops after close() or deleteLater()."""
+    from valis_workstation.ui import main_window_workflow
+
+    win = _make_window(qtbot, tmp_path, monkeypatch)
+    info_mock = MagicMock()
+    err_mock = MagicMock()
+    monkeypatch.setattr(QtWidgets.QMessageBox, "information", info_mock)
+    monkeypatch.setattr(main_window_workflow, "show_error_dialog", err_mock)
+
+    win.show()
+    assert win._closing is False
+    win.close()
+    assert win._closing is True
+
+    main_window_workflow.on_worker_finished(win, {"registered_dir": str(tmp_path)})
+    main_window_workflow.on_worker_failed(win, "boom", "trace")
+    main_window_workflow.on_worker_cancelled(win)
+    main_window_workflow.cleanup_worker(win)
+    info_mock.assert_not_called()
+    err_mock.assert_not_called()
+
+    # Re-showing resets _closing; post-deleteLater C++ deletion must still guard callbacks
+    win.show()
+    assert win._closing is False
+    win.deleteLater()
+    QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.Type.DeferredDelete)
+    QtWidgets.QApplication.processEvents()
+    main_window_workflow.on_worker_finished(win, {"registered_dir": str(tmp_path)})
+    main_window_workflow.on_worker_failed(win, "boom")
+    main_window_workflow.on_worker_cancelled(win)
+    main_window_workflow.cleanup_worker(win)
+    info_mock.assert_not_called()
+    err_mock.assert_not_called()
+

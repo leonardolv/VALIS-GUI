@@ -6,6 +6,41 @@
 
 ## Completed
 
+### Task: Fit ProjectDock buttons and LayerControlsDock table columns within minimum sidebar widths on Windows (GUI-20261223-sidebar-fit)
+- **Completed**: 2026-12-23
+- **Problem / Root Cause**:
+  - `ProjectDock` (`src/valis_workstation/ui/project_dock.py`) placed `Remove Selected` and `Clear All` side-by-side in an `QHBoxLayout`, forcing `minimumSizeHint().width()` to 382 px against `LEFT_SIDEBAR_MIN = 260` px on Windows.
+  - `LayerControlsDock` (`src/valis_workstation/ui/layer_controls_dock.py`) placed `Solo Selected` (194 px) beside `Lock edits` (142 px), exceeding `RIGHT_SIDEBAR_MIN = 340` px (354 px, 16 px horizontal scrollbar overflow), and used `ResizeToContents` on `Visible` and `Opacity` widget columns, defaulting each to 105 px and pushing `Opacity` and `Colormap` off-screen.
+- **Solution & Code Changes**:
+  - `src/valis_workstation/ui/project_dock.py`:
+    - Stacked `Remove Selected` and `Clear All` vertically in a `QVBoxLayout` so `ProjectDock` fits cleanly inside `LEFT_SIDEBAR_MIN` (260 px).
+  - `src/valis_workstation/ui/layer_controls_dock.py`:
+    - Arranged action buttons across 3 compact grid rows (`Show All` + `Lock edits` on row 0, `Solo Selected` spanning row 1, `Reset Opacity` spanning row 2) so all controls fit within 340 px.
+    - Lowered table header `minimumSectionSize` to 32 px and set `Fixed` widths on `Visible` (54 px) and `Opacity` (68 px) while keeping `Name` stretched (`ElideMiddle`) and `Colormap` sized to contents.
+- **Test Results & Verification Evidence** (`QT_QPA_PLATFORM=offscreen`, `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`):
+  - `python -m ruff check src/valis_workstation/ui/project_dock.py src/valis_workstation/ui/layer_controls_dock.py --select F821,F822,F823,E9,F63,F7,B023,F401,F841,F811`: `All checks passed!` (0 errors).
+  - `.venv\Scripts\python.exe -u -m pytest -p pytestqt.plugin tests/test_sidebar_fit.py tests/test_project_dock_accessibility.py tests/test_layer_controls_dock_accessibility.py tests/test_gui_components.py tests/test_main_window_lifecycle.py -q --tb=short`: `37 passed in 4.54s` (0 failures, 0 errors).
+- **Status**: Completed
+
+### Task: Guard ValisWorker registration callbacks against closed/deleted MainWindow
+- **Completed**: 2026-12-23
+- **Problem / Root Cause**:
+  - `src/valis_workstation/ui/main_window_workflow.py` (`on_worker_finished`, `on_worker_failed`, `on_worker_cancelled`, `cleanup_worker`, and `start_registration_from_context` `started`/`progress`/`stage_changed` lambdas) did not check whether `MainWindow` was closing (`_closing`) or C++-deleted (`shiboken6.isValid`), allowing late worker signals arriving during or after window close to mutate destroyed UI widgets or show completion/error dialogs.
+  - `MainWindow.showEvent()` (`src/valis_workstation/main_window.py`) did not reset `self._closing = False` if a closed window was shown again.
+- **Solution & Code Changes**:
+  - `src/valis_workstation/ui/main_window_workflow.py`:
+    - Added `_is_window_closing_or_deleted(window)` checking `window._closing` and `shiboken6.isValid(window)`.
+    - Guarded `on_worker_finished`, `on_worker_failed`, `on_worker_cancelled`, `cleanup_worker` (while still clearing `_worker_thread`/`_worker`/`_guided_output_marker`), and `_on_started`/`_on_progress`/`_on_stage` callbacks.
+  - `src/valis_workstation/main_window.py`:
+    - Reset `self._closing = False` in `showEvent()`.
+  - `tests/test_main_window_lifecycle.py`:
+    - Added `test_registration_worker_callbacks_guarded_after_close_and_delete` verifying no-op safety after `close()` and `deleteLater()` + `DeferredDelete` flush.
+- **Test Results & Verification Evidence** (`QT_QPA_PLATFORM=offscreen`):
+  - `python -m ruff check src/valis_workstation/ui/main_window_workflow.py src/valis_workstation/main_window.py tests/test_main_window_lifecycle.py --select F821,F822,F823,E9,F63,F7,B023,F401,F841`: `All checks passed!` (0 errors).
+  - `python -m pytest tests/test_main_window_lifecycle.py -q --tb=short`: `5 passed in 11.37s`.
+  - Full suite (pre-DeferredDelete test fix) + targeted batch (`test_main_window_lifecycle.py`, `test_error_detail_dialog.py`, `test_merge_slides_run.py`, `test_all_features.py`): 735 passed on full run; 5 pre-existing failures (`3` `pyvips` missing in `test_registration_wizard.py`, `2` Windows font-width in `test_sidebar_fit.py`) verified failing identically on `origin/main` (`7b9a73a`).
+- **Status**: Completed
+
 ### 2026-12-22T23:47:00Z - GUI-20261222-guided-review-context (Dot)
 - Guided runs intentionally retain the original Project list and settings. The empty state previously said No slides yet even when the guided run finished. Label the list Project slides, explain separate guided inputs, and show a completion hint. Normal runs retain their existing Review hint. No registration/output logic changed.
 - Independent review confirmed no production overlap with #79; two new tests failed on base at the missing hint, passed on patch, and a normal-run control passed. Local isolated PySide6 GUI/reader/validation/lifecycle suites: 76 passed; 17 compact/accessibility tests passed at 150% scale. Actual themed 1280x650 mock-result layout inspected, not a real local registration. Full engine suite not run. Added actual guided Windows smoke assertion and focused CI tests; draft CI pending.
