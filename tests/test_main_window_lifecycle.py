@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 from unittest.mock import MagicMock
 
 from PySide6 import QtCore, QtWidgets
@@ -145,3 +146,43 @@ def test_registration_worker_callbacks_guarded_after_close_and_delete(
     info_mock.assert_not_called()
     err_mock.assert_not_called()
 
+
+
+def test_registration_progress_updates_run_in_the_gui_thread(
+    qtbot, tmp_path, monkeypatch
+) -> None:
+    """Status dock updates from a running worker must never leave the GUI thread."""
+    from valis_workstation.models.config import Config
+    from valis_workstation.ui import main_window_workflow
+    from valis_workstation.workers.valis_worker import ValisWorker
+
+    class QuickWorker(ValisWorker):
+        @QtCore.Slot()
+        def run(self) -> None:
+            self.started.emit()
+            self.stage_changed.emit("Working")
+            self.progress.emit(50)
+            self.cancelled.emit()
+
+    win = _make_window(qtbot, tmp_path, monkeypatch)
+    calls = []
+    for name in ("set_progress", "set_stage", "show_cancel_button"):
+        monkeypatch.setattr(
+            win._status_dock,
+            name,
+            lambda *args, name=name: calls.append((name, args, threading.get_ident())),
+        )
+    monkeypatch.setattr(main_window_workflow, "ValisWorker", QuickWorker)
+    context = {
+        "config": Config(),
+        "slides": [tmp_path / "a.tif", tmp_path / "b.tif"],
+        "output_dir": tmp_path,
+    }
+    main_window_workflow.start_registration_from_context(win, context)
+    qtbot.waitUntil(lambda: win._worker_thread is None, timeout=5000)
+
+    seen = [(name, args) for name, args, _ in calls]
+    assert ("set_progress", (0,)) in seen
+    assert ("set_progress", (50,)) in seen
+    assert ("set_stage", ("Working",)) in seen
+    assert {thread for *_, thread in calls} == {threading.get_ident()}

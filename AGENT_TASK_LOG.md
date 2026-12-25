@@ -6,6 +6,14 @@ work this file; always append, never overwrite another agent's entries.
 
 ## Completed
 
+### 2026-12-27 - Keep registration progress updates in the GUI thread
+Status: **done** (Claude)
+- Problem: the app could crash (segmentation fault in `status_dock.py` `set_progress`) during a guided registration. Reproduced on `80ad9348` in 3 of 9 offscreen Linux runs of `scripts/smoke_windows_workstation.py --guided`.
+- Root cause: `start_registration_from_context` connected the worker `started`, `progress` and `stage_changed` signals to local functions. Qt runs those in the worker thread, so widgets were changed outside the GUI thread. `3dd69af` moved progress and stage updates onto this path.
+- Fix: the signals now connect to bound `MainWindow` methods, which Qt queues to the GUI thread. The closing/deleted window guards are kept. No registration setting, transform or output change.
+- Validation: new `test_registration_progress_updates_run_in_the_gui_thread` fails on the old code and passes now. 12 of 12 guided Linux runs finished with decoded outputs.
+- Known, not changed here: 4 tests in `test_merge_slides_run.py` fail in a full-suite run on a clean `main` too, and pass alone. Running `test_logging.py` first triggers it.
+
 ### 2026-12-23 - Fit ProjectDock and LayerControlsDock within minimum sidebar widths (GUI-20261223-sidebar-fit)
 Status: **done** (Antigravity)
 - `src/valis_workstation/ui/project_dock.py`: Stacked `Remove Selected` and `Clear All` vertically so `ProjectDock` fits within `LEFT_SIDEBAR_MIN` (260 px).

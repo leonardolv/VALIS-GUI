@@ -540,6 +540,15 @@ class MainWindow(QtWidgets.QMainWindow):
         """Handle user request to cancel registration."""
         main_window_workflow.request_cancellation(self)
 
+    def _on_worker_started(self) -> None:
+        main_window_workflow.on_worker_started(self)
+
+    def _on_worker_progress(self, value: int) -> None:
+        main_window_workflow.on_worker_progress(self, value)
+
+    def _on_worker_stage(self, stage: str) -> None:
+        main_window_workflow.on_worker_stage(self, stage)
+
     def _on_worker_cancelled(self) -> None:
         """Handle worker cancellation."""
         main_window_workflow.on_worker_cancelled(self)
