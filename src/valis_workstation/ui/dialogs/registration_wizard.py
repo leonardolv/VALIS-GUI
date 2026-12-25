@@ -204,7 +204,24 @@ class RegistrationWizard(QtWidgets.QWizard):
         except OSError as exc:
             errors.append(f"Could not check the output folder: {exc}")
         validated = validate_slides(slides, output_dir, probe_output=False)
-        return output_dir, errors + validated.errors, validated.warnings
+        warnings = list(validated.warnings)
+        # The guided route already normalizes these requests. Make that
+        # decision visible before it can affect the registration.
+        if not self._sample:
+            requested = self._window_config
+            reference = requested.reference_slide
+            if (reference and reference != "auto-detect"
+                    and not find_reference_slide(slides, reference)):
+                warnings.append(
+                    f"Selected reference '{reference}' is not in this slide set. "
+                    "Registration will choose the reference automatically."
+                )
+            if str(requested.image_format).upper() != "OME-TIFF":
+                warnings.append(
+                    f"Requested format {requested.image_format} is not available "
+                    "for registered slides. VALIS will write OME-TIFF."
+                )
+        return output_dir, errors + validated.errors, warnings
 
     def _page_changed(self, page: int) -> None:
         if page == self._review:
@@ -227,7 +244,16 @@ class RegistrationWizard(QtWidgets.QWizard):
             f"micro: {'Yes' if config.micro_registration else 'No'}; GPU: {'Yes' if config.use_gpu else 'No'}",
             f"Detector: {config.feature_detector}; maximum size: {config.max_image_size} px",
             f"Reference: {config.reference_slide or 'Automatic'}",
+            f"Requested transform: {config.transformer_type}; crop: {config.crop_mode}",
+            f"Input order: {'Keep slide order' if config.imgs_ordered else 'Automatic sorting'}",
+            f"Masks: {'Yes' if config.use_masks else 'No'}; denoise: {'Yes' if config.denoise else 'No'}",
+            f"Pre-crop before rigid: {'Yes' if config.crop_for_rigid_reg else 'No'}; "
+            f"color features: {'Yes' if config.use_color_features else 'No'}",
+            *([f"Requested non-rigid method: {config.non_rigid_method}"] if config.non_rigid_registration else []),
+            *([f"Requested micro maximum size: {config.micro_max_image_size} px"] if config.micro_registration else []),
             "Output format: OME-TIFF (the format VALIS writes)",
+            f"Output request: {'Pyramid (VALIS chooses depth)' if config.write_pyramid else 'Flat'}; "
+            f"tile size: {config.tile_size}; compression level: {config.compression_level}",
             "", *(f"Fix: {error}" for error in errors),
             *(f"Warning: {warning}" for warning in warnings),
         ]))

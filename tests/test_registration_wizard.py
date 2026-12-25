@@ -327,3 +327,44 @@ def test_wizard_worker_never_promotes_partial_outputs(tmp_path, qtbot, monkeypat
     again.button(BUTTON.FinishButton).click()
     assert "already exists" in again.review_status.text()
     assert again.run_context is None
+
+
+def test_missing_reference_and_format_fallback_require_review(setup):
+    wizard, output, config, slides = setup
+    wizard._window_config.image_format = "PNG"
+    wizard.button(BUTTON.NextButton).click()
+    summary = wizard.summary.toPlainText()
+    assert "Selected reference 'absent' is not in this slide set" in summary
+    assert "Requested format PNG is not available" in summary
+    assert "Reference: Automatic" in summary
+    assert "Output format: OME-TIFF" in summary
+    assert "Requested transform: similarity; crop: reference" in summary
+    assert "Requested non-rigid method: optical_flow" in summary
+    wizard.button(BUTTON.FinishButton).click()
+    assert "Confirm the warnings" in wizard.review_status.text()
+    assert not output.exists()
+    wizard.accept_warnings.setChecked(True)
+    wizard.button(BUTTON.FinishButton).click()
+    assert wizard.run_context["config"].reference_slide is None
+    assert wizard.run_context["config"].image_format == "OME-TIFF"
+    assert wizard.run_context["slides"] == slides
+    assert config.reference_slide == "absent"
+
+
+def test_matching_reference_and_sample_have_no_fallback_warning(setup):
+    wizard, _, _, slides = setup
+    wizard._window_config.reference_slide = slides[0].name
+    wizard.button(BUTTON.NextButton).click()
+    assert "Selected reference" not in wizard.summary.toPlainText()
+    assert not wizard.accept_warnings.isVisible()
+    wizard.button(BUTTON.BackButton).click()
+    wizard._window_config.reference_slide = "absent"
+    wizard._window_config.image_format = "PNG"
+    wizard.sample_button.click()
+    wizard.button(BUTTON.NextButton).click()
+    summary = wizard.summary.toPlainText()
+    assert "CPU rigid" in summary
+    assert "Requested format PNG" not in summary
+    assert "Selected reference" not in summary
+    assert "Output request: Flat" in summary
+    assert not wizard.accept_warnings.isVisible()
