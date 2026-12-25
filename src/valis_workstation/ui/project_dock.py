@@ -27,7 +27,7 @@ class ProjectDock(QtWidgets.QDockWidget):
         self.setAccessibleName("Project Dock")
         self.setAccessibleDescription("Slide list and project management panel")
 
-        self._slides_header = QtWidgets.QLabel("Slides")
+        self._slides_header = QtWidgets.QLabel("Project slides")
         self._slides_header.setObjectName("projectSlidesHeader")
         self._slides_header.setAccessibleName("Slides Header")
         self._slides_header.setProperty("role", "sidebar-header")
@@ -41,9 +41,9 @@ class ProjectDock(QtWidgets.QDockWidget):
         self._filter_edit.textChanged.connect(self._apply_filter)
 
         self._empty_label = QtWidgets.QLabel(
-            "No slides yet.\n\n"
-            "Open a folder that contains your slide images "
-            "(at least 2 are needed), or drag a folder into the window.\n\n"
+            "No project slides loaded.\n\n"
+            "Open or drop a slide folder (at least 2 slides), or use Guided "
+            "to register a separate slide set.\n\n"
             "Supported: TIFF, OME-TIFF, SVS, NDPI, VSI, CZI, SCN, PNG, JPEG."
         )
         self._empty_label.setObjectName("projectEmptyLabel")

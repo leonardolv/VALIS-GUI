@@ -18,6 +18,8 @@ Status: **done** (Antigravity)
 - `tests/test_main_window_lifecycle.py`: Added `test_registration_worker_callbacks_guarded_after_close_and_delete`.
 - Validation: `ruff check` on touched files (`All checks passed!`); `QT_QPA_PLATFORM=offscreen python -m pytest tests/test_main_window_lifecycle.py -q --tb=short` (`5 passed in 11.37s`); 5 pre-existing failures in `test_registration_wizard.py` / `test_sidebar_fit.py` verified failing identically on `origin/main` (`7b9a73a`).
 
+- 2026-12-22T23:47:00Z | Dot | GUI-20261222-guided-review-context | fix/guided-review-project-context | base 7b9a73af | Guided review clarifies separate slide list, with no mutation of project inputs/settings. See GUI log. Local 76 targeted + 17 at 150% passed; Windows real smoke awaiting draft CI.
+
 ### 2026-12-22T01:00Z - GUI-20261222-VA1 (Claude): Layers tab controls fit the sidebar; readable slide rows. Details in GUI_UX_TASK_LOG.md. PR open, not merged.
 
 - 2026-12-21 UTC (Claude): GUI-20261221-VA1, Merge Slides result dialogs moved to the GUI thread, with progress and cancel - see `GUI_UX_TASK_LOG.md`.
