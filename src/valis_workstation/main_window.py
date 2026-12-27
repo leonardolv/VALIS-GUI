@@ -540,6 +540,15 @@ class MainWindow(QtWidgets.QMainWindow):
         """Handle user request to cancel registration."""
         main_window_workflow.request_cancellation(self)
 
+    def _on_worker_started(self) -> None:
+        main_window_workflow.on_worker_started(self)
+
+    def _on_worker_progress(self, value: int) -> None:
+        main_window_workflow.on_worker_progress(self, value)
+
+    def _on_worker_stage(self, stage: str) -> None:
+        main_window_workflow.on_worker_stage(self, stage)
+
     def _on_worker_cancelled(self) -> None:
         """Handle worker cancellation."""
         main_window_workflow.on_worker_cancelled(self)
@@ -761,10 +770,10 @@ class MainWindow(QtWidgets.QMainWindow):
         self._adapt_toolbars_to_width()
 
     def showEvent(self, event: QtGui.QShowEvent) -> None:
+        self._closing = False
         super().showEvent(event)
         # Toolbar buttons have their real size only once shown and polished.
-        if not self._closing:
-            self._toolbar_adapt_timer.start()
+        self._toolbar_adapt_timer.start()
 
     def _adapt_toolbars_to_width(self) -> None:
         """Icon-only toolbar buttons when the labelled ones would not fit.

@@ -13,6 +13,8 @@ on:
       - "valis/**"
       - "scripts/smoke_windows_workstation.py"
       - "tests/test_registration_wizard.py"
+      - "tests/test_first_time_user_guidance.py"
+      - "tests/test_project_dock_accessibility.py"
       - "tests/test_validation.py"
       - "tests/test_welcome_panel_accessibility.py"
       - "tests/test_main_window_lifecycle.py"
@@ -49,6 +51,8 @@ jobs:
             /valis/
             /scripts/smoke_windows_workstation.py
             /tests/test_registration_wizard.py
+            /tests/test_first_time_user_guidance.py
+            /tests/test_project_dock_accessibility.py
             /tests/test_validation.py
             /tests/test_welcome_panel_accessibility.py
             /tests/test_main_window_lifecycle.py
@@ -83,7 +87,7 @@ jobs:
         run: |
           .\.venv\Scripts\python.exe -m pip install pytest pytest-qt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          .\.venv\Scripts\python.exe -m pytest -q tests/test_registration_wizard.py tests/test_validation.py tests/test_main_window_lifecycle.py tests/test_welcome_panel_accessibility.py
+          .\.venv\Scripts\python.exe -m pytest -q tests/test_registration_wizard.py tests/test_validation.py tests/test_main_window_lifecycle.py tests/test_welcome_panel_accessibility.py tests/test_first_time_user_guidance.py tests/test_project_dock_accessibility.py
       - name: Check compact wizard at 150% scaling
         shell: pwsh
         env:

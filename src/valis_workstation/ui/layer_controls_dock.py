@@ -103,14 +103,13 @@ class LayerControlsDock(QtWidgets.QDockWidget):
         self._show_all_btn.clicked.connect(self._show_all_layers)
         layout.addLayout(toolbar)
 
-        # Two short rows: on one line these needed more width than the sidebar can ever have,
-        # so Reset Opacity and Show All were out of sight.
+        # Arrange controls so every row fits within RIGHT_SIDEBAR_MIN (340 px) without scrolling.
         actions = QtWidgets.QGridLayout()
         actions.setSpacing(GRID_SPACING)
-        actions.addWidget(self._solo_btn, 0, 0)
-        actions.addWidget(self._show_all_btn, 0, 1)
-        actions.addWidget(self._reset_opacity_btn, 1, 0)
-        actions.addWidget(self._lock_check, 1, 1)
+        actions.addWidget(self._show_all_btn, 0, 0)
+        actions.addWidget(self._lock_check, 0, 1)
+        actions.addWidget(self._solo_btn, 1, 0, 1, 2)
+        actions.addWidget(self._reset_opacity_btn, 2, 0, 1, 2)
         actions.setColumnStretch(0, 1)
         actions.setColumnStretch(1, 1)
         layout.addLayout(actions)
@@ -133,9 +132,12 @@ class LayerControlsDock(QtWidgets.QDockWidget):
             QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows
         )
         header = self._table.horizontalHeader()
-        header.setSectionResizeMode(0, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        header.setMinimumSectionSize(32)
+        header.setSectionResizeMode(0, QtWidgets.QHeaderView.ResizeMode.Fixed)
+        header.resizeSection(0, 54)
         header.setSectionResizeMode(1, QtWidgets.QHeaderView.ResizeMode.Stretch)
-        header.setSectionResizeMode(2, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(2, QtWidgets.QHeaderView.ResizeMode.Fixed)
+        header.resizeSection(2, 68)
         header.setSectionResizeMode(3, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
 
         # Column header tooltips (E4)
