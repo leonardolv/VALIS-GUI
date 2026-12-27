@@ -144,27 +144,12 @@ def start_registration_from_context(window: MainWindow, context: dict) -> None:
     )
     window._worker.moveToThread(window._worker_thread)
 
-    def _on_started() -> None:
-        if _is_window_closing_or_deleted(window):
-            return
-        window._status_dock.set_progress(0)
-        window._status_dock.set_stage("Starting")
-        window._status_dock.show_cancel_button(True)
-
-    def _on_progress(value: int) -> None:
-        if _is_window_closing_or_deleted(window):
-            return
-        window._status_dock.set_progress(value)
-
-    def _on_stage(stage: str) -> None:
-        if _is_window_closing_or_deleted(window):
-            return
-        window._status_dock.set_stage(stage)
-
     window._worker_thread.started.connect(window._worker.run)
-    window._worker.started.connect(_on_started)
-    window._worker.progress.connect(_on_progress)
-    window._worker.stage_changed.connect(_on_stage)
+    # Bound MainWindow methods, not local functions: Qt runs a plain function in
+    # the worker thread, and touching widgets there can crash the app.
+    window._worker.started.connect(window._on_worker_started)
+    window._worker.progress.connect(window._on_worker_progress)
+    window._worker.stage_changed.connect(window._on_worker_stage)
     window._worker.finished.connect(window._on_worker_finished)
     window._worker.failed.connect(window._on_worker_failed)
     window._worker.cancelled.connect(window._on_worker_cancelled)
@@ -225,6 +210,26 @@ def request_cancellation(window: MainWindow) -> None:
         logger.info("User requested cancellation")
         worker.cancel()
         window._status_bar.showMessage("Canceling registration...")
+
+
+def on_worker_started(window: MainWindow) -> None:
+    if _is_window_closing_or_deleted(window):
+        return
+    window._status_dock.set_progress(0)
+    window._status_dock.set_stage("Starting")
+    window._status_dock.show_cancel_button(True)
+
+
+def on_worker_progress(window: MainWindow, value: int) -> None:
+    if _is_window_closing_or_deleted(window):
+        return
+    window._status_dock.set_progress(value)
+
+
+def on_worker_stage(window: MainWindow, stage: str) -> None:
+    if _is_window_closing_or_deleted(window):
+        return
+    window._status_dock.set_stage(stage)
 
 
 def on_worker_cancelled(window: MainWindow) -> None:
