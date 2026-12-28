@@ -8,6 +8,13 @@ work this file; always append, never overwrite another agent's entries.
 
 ## Completed
 
+### 2026-12-28T20:27:00Z - Remove duplicate QuickTutorialDialog close button wiring and modernize StatusDock clear-log confirmation (Antigravity)
+Status: **done** (Antigravity)
+- `src/valis_workstation/ui/dialogs/quick_tutorial_dialog.py`: Removed duplicate `_close_btn` setup, signal connection, and footer insertion.
+- `src/valis_workstation/ui/status_dock.py`: Wrapped `_clear_log_button.clicked` to discard `checked=False`, replaced `Yes | No` in `_clear_log()` with `"Clear Log"` / `"Cancel"` action-verb buttons, and called `menu.deleteLater()` in `_show_log_context_menu()`.
+- `tests/test_status_dock_accessibility.py` & `tests/test_quick_tutorial_footer_style.py`: Added regression tests.
+- Validation: `ruff check` clean; targeted pytest `43 passed in 8.63s` + `137 passed in 31.55s`. See `GUI_UX_TASK_LOG.md`.
+
 ### 2026-12-27 - Keep registration progress updates in the GUI thread
 Status: **done** (Claude)
 - Problem: the app could crash (segmentation fault in `status_dock.py` `set_progress`) during a guided registration. Reproduced on `80ad9348` in 3 of 9 offscreen Linux runs of `scripts/smoke_windows_workstation.py --guided`.

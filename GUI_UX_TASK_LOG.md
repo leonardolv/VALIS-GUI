@@ -8,6 +8,26 @@
 
 ## Completed
 
+### Task: Remove duplicate QuickTutorialDialog close button wiring and modernize StatusDock clear-log confirmation (2026-12-28T20:27:00Z)
+- **Completed**: 2026-12-28
+- **Problem / Root Cause**:
+  - `QuickTutorialDialog.__init__()` (`src/valis_workstation/ui/dialogs/quick_tutorial_dialog.py`) duplicated `self._close_btn` configuration, `clicked.connect(self.accept)`, and `footer_layout.addWidget(self._close_btn)` twice in succession.
+  - `StatusDock` (`src/valis_workstation/ui/status_dock.py`) wired `self._clear_log_button.clicked` directly to `_clear_log(force=False)`, did not schedule `menu.deleteLater()` on the log context `QMenu`, and used generic `QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No` instead of explicit action-verb buttons.
+- **Solution & Code Changes**:
+  - `src/valis_workstation/ui/dialogs/quick_tutorial_dialog.py`:
+    - Removed the duplicated close-button setup, signal connection, and layout insertion.
+  - `src/valis_workstation/ui/status_dock.py`:
+    - Wrapped `self._clear_log_button.clicked` in `lambda _checked=False: self._clear_log()`.
+    - Replaced `QMessageBox.question` `Yes | No` in `_clear_log()` with explicit `"Clear Log"` / `"Cancel"` action-verb buttons (default `"Cancel"`).
+    - Ensured `_show_log_context_menu()` calls `menu.deleteLater()` in `finally:`.
+  - `tests/test_status_dock_accessibility.py` & `tests/test_quick_tutorial_footer_style.py`:
+    - Added `test_status_dock_clear_log_interactive_action_verbs_and_button_click` and `test_close_button_added_once_in_footer`.
+- **Test Results & Verification Evidence** (`QT_QPA_PLATFORM=offscreen`, `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`):
+  - `ruff check src/valis_workstation/ui/dialogs/quick_tutorial_dialog.py src/valis_workstation/ui/status_dock.py tests/test_status_dock_accessibility.py tests/test_quick_tutorial_footer_style.py --select F821,F822,F823,E9,F63,F7,B023,F811`: `All checks passed!`.
+  - `.venv\Scripts\python.exe -u -m pytest -p pytestqt.plugin tests/test_status_dock_accessibility.py tests/test_status_dock_timing.py tests/test_quick_tutorial_footer_style.py tests/test_quick_tutorial_dialog_timer.py tests/test_quick_tutorial_run_step.py tests/test_gui_components.py -q --tb=short`: `43 passed in 8.63s`.
+  - `.venv\Scripts\python.exe -u -m pytest -p pytestqt.plugin tests/test_non_interactive_ui.py tests/test_main_window_lifecycle.py tests/test_all_features.py tests/test_first_run_wizard_and_analysis_plot.py -q --tb=short`: `137 passed in 31.55s`.
+- **Status**: Completed
+
 ### Task: Fit ProjectDock buttons and LayerControlsDock table columns within minimum sidebar widths on Windows (GUI-20261223-sidebar-fit)
 - **Completed**: 2026-12-23
 - **Problem / Root Cause**:

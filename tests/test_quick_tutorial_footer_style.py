@@ -42,3 +42,11 @@ def test_checkbox_indicator_is_drawn_and_label_readable(dialog):
     assert "QCheckBox::indicator" in style and "border: 1px solid" in style
     assert "QCheckBox::indicator:checked" in style
     assert _contrast("#94a3b8", "#1e293b") >= 4.5
+
+
+def test_close_button_added_once_in_footer(dialog):
+    footer = dialog.findChild(QtWidgets.QFrame, "tutorialFooter")
+    assert footer is not None
+    close_buttons = footer.findChildren(QtWidgets.QPushButton, "tutorialCloseBtn")
+    assert len(close_buttons) == 1
+    assert footer.layout().indexOf(dialog.close_button) >= 0

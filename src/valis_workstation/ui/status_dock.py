@@ -106,7 +106,7 @@ class StatusDock(QtWidgets.QDockWidget):
         self._clear_log_button.setProperty("panelAction", True)
         self._clear_log_button.setEnabled(False)
         self._clear_log_button.setToolTip("Clear the log display. The log file on disk is not affected.")
-        self._clear_log_button.clicked.connect(self._clear_log)
+        self._clear_log_button.clicked.connect(lambda _checked=False: self._clear_log())
 
         self._copy_log_button = QtWidgets.QPushButton("Copy Log")
         self._copy_log_button.setObjectName("statusCopyLogBtn")
@@ -212,27 +212,30 @@ class StatusDock(QtWidgets.QDockWidget):
         copy_all = menu.addAction("Copy All")
         save_as = menu.addAction("Save Log As...")
 
-        action = menu.exec(self._log_console.mapToGlobal(pos))
-        if action == copy_selected:
-            selected = self._log_console.textCursor().selectedText()
-            if selected:
-                QtWidgets.QApplication.clipboard().setText(selected)
-        elif action == copy_all:
-            self._copy_log()
-        elif action == save_as:
-            self._save_log_as()
+        try:
+            action = menu.exec(self._log_console.mapToGlobal(pos))
+            if action == copy_selected:
+                selected = self._log_console.textCursor().selectedText()
+                if selected:
+                    QtWidgets.QApplication.clipboard().setText(selected)
+            elif action == copy_all:
+                self._copy_log()
+            elif action == save_as:
+                self._save_log_as()
+        finally:
+            menu.deleteLater()
 
     def _clear_log(self, force: bool = False) -> None:
         if len(self._log_lines) > 0 and not force and not _is_headless():
-            reply = QtWidgets.QMessageBox.question(
-                self,
-                "Clear Log",
-                "Clear the log display? This cannot be undone.",
-                QtWidgets.QMessageBox.StandardButton.Yes
-                | QtWidgets.QMessageBox.StandardButton.No,
-                QtWidgets.QMessageBox.StandardButton.No,
-            )
-            if reply != QtWidgets.QMessageBox.StandardButton.Yes:
+            box = QtWidgets.QMessageBox(self)
+            box.setIcon(QtWidgets.QMessageBox.Icon.Question)
+            box.setWindowTitle("Clear Log")
+            box.setText("Clear the log display? This cannot be undone.")
+            clear_btn = box.addButton("Clear Log", QtWidgets.QMessageBox.ButtonRole.AcceptRole)
+            cancel_btn = box.addButton("Cancel", QtWidgets.QMessageBox.ButtonRole.RejectRole)
+            box.setDefaultButton(cancel_btn)
+            box.exec()
+            if box.clickedButton() != clear_btn:
                 return
         self._log_lines.clear()
         self._log_console.clear()

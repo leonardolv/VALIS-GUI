@@ -346,11 +346,6 @@ class QuickTutorialDialog(QtWidgets.QDialog):
         self._close_btn.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
         self._close_btn.clicked.connect(self.accept)
         footer_layout.addWidget(self._close_btn)
-        self._close_btn.setAccessibleName("Close tutorial")
-        self._close_btn.setToolTip("Close the tutorial; you can reopen it from the Help menu")
-        self._close_btn.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
-        self._close_btn.clicked.connect(self.accept)
-        footer_layout.addWidget(self._close_btn)
 
         outer.addWidget(footer)
 

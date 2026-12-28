@@ -137,3 +137,53 @@ class TestStatusDockAccessibilityAndErgonomics:
         dock.trigger_clear_log()
         assert dock.log_line_count() == 0
         assert dock.console_text() == ""
+
+    def test_status_dock_clear_log_interactive_action_verbs_and_button_click(self, dock, monkeypatch) -> None:
+        from valis_workstation.ui import status_dock as status_dock_mod
+
+        dock.append_log_line("Line 1")
+        assert dock.log_line_count() == 1
+
+        monkeypatch.setattr(status_dock_mod, "_is_headless", lambda: False)
+        seen_buttons = []
+
+        real_qmessagebox = status_dock_mod.QtWidgets.QMessageBox
+
+        class FakeMsgBox:
+            Icon = real_qmessagebox.Icon
+            ButtonRole = real_qmessagebox.ButtonRole
+
+            def __init__(self, parent=None):
+                self._buttons = []
+                self._clicked = None
+
+            def setIcon(self, icon): pass
+            def setWindowTitle(self, title): pass
+            def setText(self, text): pass
+            def setDefaultButton(self, btn): pass
+
+            def addButton(self, text, role):
+                btn = object()
+                self._buttons.append((text, role, btn))
+                seen_buttons.append(text)
+                return btn
+
+            def exec(self):
+                # First click cancels
+                if len(seen_buttons) <= 2:
+                    self._clicked = self._buttons[1][2]
+                else:
+                    self._clicked = self._buttons[0][2]
+
+            def clickedButton(self):
+                return self._clicked
+
+        monkeypatch.setattr(status_dock_mod.QtWidgets, "QMessageBox", FakeMsgBox)
+
+        # Clicking clear button (even with checked=False from Qt signal) respects Cancel then Clear Log
+        dock.clear_button.click()
+        assert dock.log_line_count() == 1
+        assert seen_buttons[:2] == ["Clear Log", "Cancel"]
+
+        dock.clear_button.click()
+        assert dock.log_line_count() == 0
