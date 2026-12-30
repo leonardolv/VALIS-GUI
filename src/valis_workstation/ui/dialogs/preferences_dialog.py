@@ -420,38 +420,39 @@ class PreferencesDialog(QtWidgets.QDialog):
 
     def _restore_defaults(self):
         """Restore default settings."""
-        if os.environ.get("QT_QPA_PLATFORM") == "offscreen" or "PYTEST_CURRENT_TEST" in os.environ:
-            reply = QtWidgets.QMessageBox.StandardButton.Yes
-        else:
-            reply = QtWidgets.QMessageBox.question(
-                self,
-                "Restore Defaults",
-                "Are you sure you want to restore default settings?\n"
-                "This will reset all preferences to their default values.",
-                QtWidgets.QMessageBox.StandardButton.Yes
-                | QtWidgets.QMessageBox.StandardButton.No,
-                QtWidgets.QMessageBox.StandardButton.No,
+        if not (os.environ.get("QT_QPA_PLATFORM") == "offscreen" or "PYTEST_CURRENT_TEST" in os.environ):
+            box = QtWidgets.QMessageBox(self)
+            box.setIcon(QtWidgets.QMessageBox.Icon.Question)
+            box.setWindowTitle("Restore Defaults")
+            box.setText(
+                "Restore default settings?\n"
+                "This will reset all preferences to their default values."
             )
+            restore_btn = box.addButton("Restore Defaults", QtWidgets.QMessageBox.ButtonRole.AcceptRole)
+            cancel_btn = box.addButton("Cancel", QtWidgets.QMessageBox.ButtonRole.RejectRole)
+            box.setDefaultButton(cancel_btn)
+            box.exec()
+            if box.clickedButton() != restore_btn:
+                return
 
-        if reply == QtWidgets.QMessageBox.StandardButton.Yes:
-            # Restore defaults
-            self._cache_dir_edit.setText("")
-            self._max_thumb_cache_spin.setValue(500)
-            self._persist_cache_check.setChecked(True)
+        # Restore defaults
+        self._cache_dir_edit.setText("")
+        self._max_thumb_cache_spin.setValue(500)
+        self._persist_cache_check.setChecked(True)
 
-            self._parallel_workers_spin.setValue(4)
-            self._perf_monitoring_check.setChecked(True)
-            self._auto_refresh_spin.setValue(2)
+        self._parallel_workers_spin.setValue(4)
+        self._perf_monitoring_check.setChecked(True)
+        self._auto_refresh_spin.setValue(2)
 
-            self._show_tooltips_check.setChecked(True)
-            self._show_statusbar_check.setChecked(True)
-            self._confirm_close_check.setChecked(False)
-            self._recent_files_spin.setValue(10)
-            self._default_thumb_size_spin.setValue(512)
-            self._high_contrast_check.setChecked(False)
-            self._reduced_motion_check.setChecked(False)
+        self._show_tooltips_check.setChecked(True)
+        self._show_statusbar_check.setChecked(True)
+        self._confirm_close_check.setChecked(False)
+        self._recent_files_spin.setValue(10)
+        self._default_thumb_size_spin.setValue(512)
+        self._high_contrast_check.setChecked(False)
+        self._reduced_motion_check.setChecked(False)
 
-            logger.info("Preferences reset to defaults")
+        logger.info("Preferences reset to defaults")
 
     @property
     def tabs(self) -> QtWidgets.QTabWidget:

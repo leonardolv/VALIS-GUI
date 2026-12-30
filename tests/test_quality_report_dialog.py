@@ -162,3 +162,35 @@ def test_quality_report_dialog_copy_timer_stops_on_reject_and_close(qtbot):
 
     dialog.close()
     assert dialog._copy_reset_timer.isActive() is False
+
+
+def test_quality_report_context_menu_schedules_delete_later(qtbot, monkeypatch):
+    from valis_workstation.ui.dialogs import quality_report as qr_mod
+
+    df = pd.DataFrame({"filename": ["slide_01.ndpi"], "mean_d_tform": [1.2]})
+    dialog = QualityReportDialog(df)
+    qtbot.addWidget(dialog)
+
+    deleted = []
+    actions_created = []
+
+    class FakeMenu:
+        def __init__(self, parent=None):
+            pass
+
+        def addAction(self, text):
+            act = object()
+            actions_created.append((text, act))
+            return act
+
+        def exec(self, pos):
+            return actions_created[1][1]  # Copy Table
+
+        def deleteLater(self):
+            deleted.append(True)
+
+    monkeypatch.setattr(qr_mod.QtWidgets, "QMenu", FakeMenu)
+    dialog._show_context_menu(QtCore.QPoint(5, 5))
+    assert deleted == [True]
+    assert "slide_01.ndpi" in QtWidgets.QApplication.clipboard().text()
+    dialog._stop_timers()

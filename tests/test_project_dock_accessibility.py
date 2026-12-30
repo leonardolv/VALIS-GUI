@@ -131,3 +131,61 @@ class TestProjectDockAccessibilityAndErgonomics:
         dock.trigger_clear_all()
         assert dock.slide_count() == 0
         assert dock.has_slides() is False
+
+
+def test_project_dock_clear_all_uses_action_verbs(qtbot, monkeypatch, tmp_path) -> None:
+    from valis_workstation.ui import project_dock as project_dock_mod
+
+    dock = ProjectDock()
+    qtbot.addWidget(dock)
+    s1 = tmp_path / "s1.svs"
+    s2 = tmp_path / "s2.svs"
+    dock.set_slides([s1, s2])
+    assert dock.slide_count() == 2
+
+    monkeypatch.setattr(project_dock_mod, "_is_headless", lambda: False)
+    seen_buttons = []
+    default_buttons = []
+    real_qmessagebox = project_dock_mod.QtWidgets.QMessageBox
+
+    class FakeMsgBox:
+        Icon = real_qmessagebox.Icon
+        ButtonRole = real_qmessagebox.ButtonRole
+
+        def __init__(self, parent=None):
+            self._buttons = []
+            self._clicked = None
+
+        def setIcon(self, icon): pass
+        def setWindowTitle(self, title): pass
+        def setText(self, text): pass
+
+        def setDefaultButton(self, btn):
+            for text, _role, b in self._buttons:
+                if b is btn:
+                    default_buttons.append(text)
+
+        def addButton(self, text, role):
+            btn = object()
+            self._buttons.append((text, role, btn))
+            seen_buttons.append(text)
+            return btn
+
+        def exec(self):
+            if len(seen_buttons) <= 2:
+                self._clicked = self._buttons[1][2]  # Cancel
+            else:
+                self._clicked = self._buttons[0][2]  # Remove All
+
+        def clickedButton(self):
+            return self._clicked
+
+    monkeypatch.setattr(project_dock_mod.QtWidgets, "QMessageBox", FakeMsgBox)
+
+    dock.trigger_clear_all()
+    assert dock.slide_count() == 2
+    assert seen_buttons[:2] == ["Remove All", "Cancel"]
+    assert default_buttons[0] == "Cancel"
+
+    dock.trigger_clear_all()
+    assert dock.slide_count() == 0

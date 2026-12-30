@@ -603,27 +603,26 @@ class PropertiesDock(QtWidgets.QDockWidget):
             return
         presets = self._get_presets()
         if name in presets:
-            if os.environ.get("QT_QPA_PLATFORM") == "offscreen" or "PYTEST_CURRENT_TEST" in os.environ:
-                reply = QtWidgets.QMessageBox.StandardButton.Yes
-            else:
-                reply = QtWidgets.QMessageBox.question(
-                    self,
-                    "Delete Preset",
-                    f"Are you sure you want to delete the preset '{name}'?",
-                    QtWidgets.QMessageBox.StandardButton.Yes
-                    | QtWidgets.QMessageBox.StandardButton.No,
-                    QtWidgets.QMessageBox.StandardButton.No,
-                )
-            if reply == QtWidgets.QMessageBox.StandardButton.Yes:
-                presets.pop(name)
-                self._set_presets(presets)
-                self._refresh_preset_list()
-                logger.info("Deleted preset '%s'", name)
-                win = self.window() if hasattr(self, "window") and callable(self.window) else None
-                if win is not None and hasattr(win, "statusBar") and callable(win.statusBar):
-                    sb = win.statusBar()
-                    if sb is not None:
-                        sb.showMessage(f"Preset '{name}' deleted", 3000)
+            if not (os.environ.get("QT_QPA_PLATFORM") == "offscreen" or "PYTEST_CURRENT_TEST" in os.environ):
+                box = QtWidgets.QMessageBox(self)
+                box.setIcon(QtWidgets.QMessageBox.Icon.Question)
+                box.setWindowTitle("Delete Preset")
+                box.setText(f"Delete preset '{name}'? This cannot be undone.")
+                delete_btn = box.addButton("Delete Preset", QtWidgets.QMessageBox.ButtonRole.AcceptRole)
+                cancel_btn = box.addButton("Cancel", QtWidgets.QMessageBox.ButtonRole.RejectRole)
+                box.setDefaultButton(cancel_btn)
+                box.exec()
+                if box.clickedButton() != delete_btn:
+                    return
+            presets.pop(name)
+            self._set_presets(presets)
+            self._refresh_preset_list()
+            logger.info("Deleted preset '%s'", name)
+            win = self.window() if hasattr(self, "window") and callable(self.window) else None
+            if win is not None and hasattr(win, "statusBar") and callable(win.statusBar):
+                sb = win.statusBar()
+                if sb is not None:
+                    sb.showMessage(f"Preset '{name}' deleted", 3000)
 
     def apply_output_profile(self, profile_name: str) -> None:
         """Apply output profile template values.

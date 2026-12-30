@@ -99,11 +99,14 @@ class QualityReportDialog(QtWidgets.QDialog):
         copy_row = menu.addAction("Copy Row")
         copy_table = menu.addAction("Copy Table")
 
-        action = menu.exec(self._table.mapToGlobal(pos))
-        if action == copy_row:
-            self._copy_row()
-        elif action == copy_table:
-            self._copy_table()
+        try:
+            action = menu.exec(self._table.mapToGlobal(pos))
+            if action == copy_row:
+                self._copy_row()
+            elif action == copy_table:
+                self._copy_table()
+        finally:
+            menu.deleteLater()
 
     def _copy_row(self) -> None:
         row = self._table.currentRow()

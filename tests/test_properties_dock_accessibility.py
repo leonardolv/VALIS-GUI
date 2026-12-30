@@ -273,3 +273,61 @@ class TestPropertiesDockAccessibilityAndErgonomics:
         dock.trigger_load_preset()
         dock.trigger_delete_preset()
         assert "Default Preset" not in dock.preset_names()
+
+    def test_properties_dock_delete_preset_uses_action_verbs(self, qtbot, monkeypatch) -> None:
+        from valis_workstation.ui import properties_dock as props_mod
+
+        dock = PropertiesDock(simple_elastix_available=True)
+        qtbot.addWidget(dock)
+        preset_name = "Verb_Test_Preset"
+        dock.delete_preset(preset_name)
+        dock.save_preset(preset_name)
+        assert preset_name in dock.preset_names()
+
+        monkeypatch.setenv("QT_QPA_PLATFORM", "windows")
+        monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+        seen_buttons = []
+        default_buttons = []
+        real_qmessagebox = props_mod.QtWidgets.QMessageBox
+
+        class FakeMsgBox:
+            Icon = real_qmessagebox.Icon
+            ButtonRole = real_qmessagebox.ButtonRole
+
+            def __init__(self, parent=None):
+                self._buttons = []
+                self._clicked = None
+
+            def setIcon(self, icon): pass
+            def setWindowTitle(self, title): pass
+            def setText(self, text): pass
+
+            def setDefaultButton(self, btn):
+                for text, _role, b in self._buttons:
+                    if b is btn:
+                        default_buttons.append(text)
+
+            def addButton(self, text, role):
+                btn = object()
+                self._buttons.append((text, role, btn))
+                seen_buttons.append(text)
+                return btn
+
+            def exec(self):
+                if len(seen_buttons) <= 2:
+                    self._clicked = self._buttons[1][2]
+                else:
+                    self._clicked = self._buttons[0][2]
+
+            def clickedButton(self):
+                return self._clicked
+
+        monkeypatch.setattr(props_mod.QtWidgets, "QMessageBox", FakeMsgBox)
+
+        dock.trigger_delete_preset()
+        assert preset_name in dock.preset_names()
+        assert seen_buttons[:2] == ["Delete Preset", "Cancel"]
+        assert default_buttons[0] == "Cancel"
+
+        dock.trigger_delete_preset()
+        assert preset_name not in dock.preset_names()

@@ -162,3 +162,60 @@ def test_preferences_dialog_properties_and_ergonomics(dialog):
     # Trigger accept & reject
     dialog.trigger_reject()
     dialog.trigger_accept()
+
+
+def test_preferences_restore_defaults_uses_action_verbs(qtbot, monkeypatch):
+    from valis_workstation.ui.dialogs import preferences_dialog as prefs_mod
+
+    dialog = PreferencesDialog()
+    qtbot.addWidget(dialog)
+    dialog.set_parallel_workers(7)
+    assert dialog.parallel_workers() == 7
+
+    monkeypatch.setenv("QT_QPA_PLATFORM", "windows")
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    seen_buttons = []
+    default_buttons = []
+    real_qmessagebox = prefs_mod.QtWidgets.QMessageBox
+
+    class FakeMsgBox:
+        Icon = real_qmessagebox.Icon
+        ButtonRole = real_qmessagebox.ButtonRole
+
+        def __init__(self, parent=None):
+            self._buttons = []
+            self._clicked = None
+
+        def setIcon(self, icon): pass
+        def setWindowTitle(self, title): pass
+        def setText(self, text): pass
+
+        def setDefaultButton(self, btn):
+            for text, _role, b in self._buttons:
+                if b is btn:
+                    default_buttons.append(text)
+
+        def addButton(self, text, role):
+            btn = object()
+            self._buttons.append((text, role, btn))
+            seen_buttons.append(text)
+            return btn
+
+        def exec(self):
+            if len(seen_buttons) <= 2:
+                self._clicked = self._buttons[1][2]
+            else:
+                self._clicked = self._buttons[0][2]
+
+        def clickedButton(self):
+            return self._clicked
+
+    monkeypatch.setattr(prefs_mod.QtWidgets, "QMessageBox", FakeMsgBox)
+
+    dialog.trigger_restore_defaults()
+    assert dialog.parallel_workers() == 7
+    assert seen_buttons[:2] == ["Restore Defaults", "Cancel"]
+    assert default_buttons[0] == "Cancel"
+
+    dialog.trigger_restore_defaults()
+    assert dialog.parallel_workers() == 4

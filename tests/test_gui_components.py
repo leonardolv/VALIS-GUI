@@ -334,3 +334,74 @@ class TestConfigSaveLoad:
         loaded = json.loads(config_path.read_text())
         restored = Config(**loaded)
         assert restored == original
+
+
+def test_performance_stats_clear_cache_uses_action_verbs(qtbot, monkeypatch) -> None:
+    from valis_workstation.ui.dialogs import performance_stats_dialog as perf_mod
+
+    dlg = perf_mod.PerformanceStatsDialog()
+    qtbot.addWidget(dlg)
+
+    monkeypatch.setenv("QT_QPA_PLATFORM", "windows")
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    seen_buttons = []
+    default_buttons = []
+    info_calls = []
+    cleared = []
+    real_qmessagebox = perf_mod.QtWidgets.QMessageBox
+
+    class FakeMsgBox:
+        Icon = real_qmessagebox.Icon
+        ButtonRole = real_qmessagebox.ButtonRole
+
+        def __init__(self, parent=None):
+            self._buttons = []
+            self._clicked = None
+
+        def setIcon(self, icon): pass
+        def setWindowTitle(self, title): pass
+        def setText(self, text): pass
+
+        def setDefaultButton(self, btn):
+            for text, _role, b in self._buttons:
+                if b is btn:
+                    default_buttons.append(text)
+
+        def addButton(self, text, role):
+            btn = object()
+            self._buttons.append((text, role, btn))
+            seen_buttons.append(text)
+            return btn
+
+        def exec(self):
+            if len(seen_buttons) <= 2:
+                self._clicked = self._buttons[1][2]  # Cancel
+            else:
+                self._clicked = self._buttons[0][2]  # Clear Cache
+
+        def clickedButton(self):
+            return self._clicked
+
+        @staticmethod
+        def information(*args, **kwargs):
+            info_calls.append(args)
+
+    class FakeCache:
+        def get_stats(self):
+            return {"count": 0, "size_mb": 0.0, "max_size_mb": 500.0, "cache_dir": "tmp"}
+
+        def clear(self):
+            cleared.append(True)
+
+    monkeypatch.setattr(perf_mod.QtWidgets, "QMessageBox", FakeMsgBox)
+    monkeypatch.setattr(perf_mod, "get_thumbnail_cache", lambda: FakeCache())
+
+    dlg._clear_thumbnail_cache()
+    assert cleared == []
+    assert seen_buttons[:2] == ["Clear Cache", "Cancel"]
+    assert default_buttons[0] == "Cancel"
+
+    dlg._clear_thumbnail_cache()
+    assert cleared == [True]
+    assert len(info_calls) == 1
+    dlg.reject()

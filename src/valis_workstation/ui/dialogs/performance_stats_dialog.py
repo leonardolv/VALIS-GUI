@@ -296,40 +296,41 @@ class PerformanceStatsDialog(QtWidgets.QDialog):
             os.environ.get("PYTEST_CURRENT_TEST")
         )
 
-        if is_headless:
-            reply = QtWidgets.QMessageBox.StandardButton.Yes
-        else:
-            reply = QtWidgets.QMessageBox.question(
-                self,
-                "Clear Thumbnail Cache",
-                "Are you sure you want to clear the thumbnail cache?\n"
-                "Thumbnails will need to be regenerated on next load.",
-                QtWidgets.QMessageBox.StandardButton.Yes
-                | QtWidgets.QMessageBox.StandardButton.No,
-                QtWidgets.QMessageBox.StandardButton.No,
+        if not is_headless:
+            box = QtWidgets.QMessageBox(self)
+            box.setIcon(QtWidgets.QMessageBox.Icon.Question)
+            box.setWindowTitle("Clear Thumbnail Cache")
+            box.setText(
+                "Clear the thumbnail cache?\n"
+                "Thumbnails will need to be regenerated on next load."
             )
+            clear_btn = box.addButton("Clear Cache", QtWidgets.QMessageBox.ButtonRole.AcceptRole)
+            cancel_btn = box.addButton("Cancel", QtWidgets.QMessageBox.ButtonRole.RejectRole)
+            box.setDefaultButton(cancel_btn)
+            box.exec()
+            if box.clickedButton() != clear_btn:
+                return
 
-        if reply == QtWidgets.QMessageBox.StandardButton.Yes:
-            try:
-                cache = get_thumbnail_cache()
-                cache.clear()
-                self._update_stats()
+        try:
+            cache = get_thumbnail_cache()
+            cache.clear()
+            self._update_stats()
 
-                if not is_headless:
-                    QtWidgets.QMessageBox.information(
-                        self,
-                        "Cache Cleared",
-                        "Thumbnail cache has been cleared successfully.",
-                    )
+            if not is_headless:
+                QtWidgets.QMessageBox.information(
+                    self,
+                    "Cache Cleared",
+                    "Thumbnail cache has been cleared successfully.",
+                )
 
-                logger.info("Thumbnail cache cleared by user")
+            logger.info("Thumbnail cache cleared by user")
 
-            except Exception as e:
-                logger.error(f"Failed to clear thumbnail cache: {e}")
-                if not is_headless:
-                    QtWidgets.QMessageBox.critical(
-                        self, "Error", f"Failed to clear thumbnail cache:\n{str(e)}"
-                    )
+        except Exception as e:
+            logger.error(f"Failed to clear thumbnail cache: {e}")
+            if not is_headless:
+                QtWidgets.QMessageBox.critical(
+                    self, "Error", f"Failed to clear thumbnail cache:\n{str(e)}"
+                )
 
     def closeEvent(self, event):
         """Stop timer when dialog is closed."""

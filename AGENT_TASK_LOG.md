@@ -8,6 +8,13 @@ work this file; always append, never overwrite another agent's entries.
 
 ## Completed
 
+### 2026-12-30T15:18:00Z - Replace remaining Yes/No confirmation prompts with action-verb buttons and clean up QualityReportDialog context menu (Antigravity)
+Status: **done** (Antigravity)
+- `src/valis_workstation/ui/project_dock.py`, `properties_dock.py`, `dialogs/preferences_dialog.py`, `dialogs/performance_stats_dialog.py`: Replaced `QMessageBox.StandardButton.Yes | No` prompts with explicit action-verb buttons (`"Remove All"`, `"Delete Preset"`, `"Restore Defaults"`, `"Clear Cache"` vs default `"Cancel"`).
+- `src/valis_workstation/ui/dialogs/quality_report.py`: Added `menu.deleteLater()` in `_show_context_menu()`.
+- `tests/test_project_dock_accessibility.py`, `test_properties_dock_accessibility.py`, `test_preferences_dialog_accessibility.py`, `test_gui_components.py`, `test_quality_report_dialog.py`: Added regression tests.
+- Validation: `ruff check` clean; targeted pytest batches `73 passed in 26.89s` + `39 passed in 26.51s`. See `GUI_UX_TASK_LOG.md`.
+
 ### 2026-12-28T20:27:00Z - Remove duplicate QuickTutorialDialog close button wiring and modernize StatusDock clear-log confirmation (Antigravity)
 Status: **done** (Antigravity)
 - `src/valis_workstation/ui/dialogs/quick_tutorial_dialog.py`: Removed duplicate `_close_btn` setup, signal connection, and footer insertion.

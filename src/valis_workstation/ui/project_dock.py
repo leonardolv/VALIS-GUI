@@ -158,22 +158,21 @@ class ProjectDock(QtWidgets.QDockWidget):
         if self._list.count() == 0:
             return
 
-        if _is_headless():
-            reply = QtWidgets.QMessageBox.StandardButton.Yes
-        else:
-            reply = QtWidgets.QMessageBox.question(
-                self,
-                "Clear All Slides",
-                f"Remove all {self._list.count()} slides from the project?",
-                QtWidgets.QMessageBox.StandardButton.Yes
-                | QtWidgets.QMessageBox.StandardButton.No,
-                QtWidgets.QMessageBox.StandardButton.No,
-            )
+        if not _is_headless():
+            box = QtWidgets.QMessageBox(self)
+            box.setIcon(QtWidgets.QMessageBox.Icon.Question)
+            box.setWindowTitle("Clear All Slides")
+            box.setText(f"Remove all {self._list.count()} slides from the project?")
+            remove_btn = box.addButton("Remove All", QtWidgets.QMessageBox.ButtonRole.AcceptRole)
+            cancel_btn = box.addButton("Cancel", QtWidgets.QMessageBox.ButtonRole.RejectRole)
+            box.setDefaultButton(cancel_btn)
+            box.exec()
+            if box.clickedButton() != remove_btn:
+                return
 
-        if reply == QtWidgets.QMessageBox.StandardButton.Yes:
-            self._list.clear()
-            self._filter_edit.clear()
-            self._update_title()
+        self._list.clear()
+        self._filter_edit.clear()
+        self._update_title()
 
     def _remove_selected_slides(self) -> None:
         """Remove currently selected slides from the list."""

@@ -8,6 +8,24 @@
 
 ## Completed
 
+### Task: Replace remaining Yes/No confirmation prompts with action-verb buttons and clean up QualityReportDialog context menu (2026-12-30T15:18:00Z)
+- **Completed**: 2026-12-30
+- **Problem / Root Cause**:
+  - `ProjectDock._clear_all_slides()` (`src/valis_workstation/ui/project_dock.py`), `PropertiesDock._delete_selected_preset()` (`src/valis_workstation/ui/properties_dock.py`), `PreferencesDialog._restore_defaults()` (`src/valis_workstation/ui/dialogs/preferences_dialog.py`), and `PerformanceStatsDialog._clear_thumbnail_cache()` (`src/valis_workstation/ui/dialogs/performance_stats_dialog.py`) still used generic `QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No` confirmation prompts instead of explicit action-verb buttons.
+  - `QualityReportDialog._show_context_menu()` (`src/valis_workstation/ui/dialogs/quality_report.py`) did not call `menu.deleteLater()` after `menu.exec(...)`.
+- **Solution & Code Changes**:
+  - `src/valis_workstation/ui/project_dock.py`: Replaced `Yes | No` in `_clear_all_slides()` with `"Remove All"` (`AcceptRole`) and `"Cancel"` (`RejectRole`, default).
+  - `src/valis_workstation/ui/properties_dock.py`: Replaced `Yes | No` in `_delete_selected_preset()` with `"Delete Preset"` (`AcceptRole`) and `"Cancel"` (`RejectRole`, default).
+  - `src/valis_workstation/ui/dialogs/preferences_dialog.py`: Replaced `Yes | No` in `_restore_defaults()` with `"Restore Defaults"` (`AcceptRole`) and `"Cancel"` (`RejectRole`, default).
+  - `src/valis_workstation/ui/dialogs/performance_stats_dialog.py`: Replaced `Yes | No` in `_clear_thumbnail_cache()` with `"Clear Cache"` (`AcceptRole`) and `"Cancel"` (`RejectRole`, default).
+  - `src/valis_workstation/ui/dialogs/quality_report.py`: Wrapped `menu.exec(...)` in `try ... finally: menu.deleteLater()`.
+  - `tests/test_project_dock_accessibility.py`, `tests/test_properties_dock_accessibility.py`, `tests/test_preferences_dialog_accessibility.py`, `tests/test_gui_components.py`, `tests/test_quality_report_dialog.py`: Added regression tests verifying action-verb button labels, `Cancel` defaults, and `menu.deleteLater()` scheduling.
+- **Test Results & Verification Evidence** (`QT_QPA_PLATFORM=offscreen`, Python 3.14.3):
+  - `ruff check` across all 10 modified files (`--select F821,F822,F823,E9,F63,F7,B023,F811`): `All checks passed!`.
+  - `python -u -m pytest tests/test_project_dock_accessibility.py tests/test_properties_dock_accessibility.py tests/test_preferences_dialog_accessibility.py tests/test_quality_report_dialog.py tests/test_performance_monitoring_wiring.py tests/test_gui_components.py -v --tb=short`: `73 passed in 26.89s`.
+  - `python -u -m pytest tests/test_gui_components.py tests/test_status_dock_accessibility.py tests/test_non_interactive_ui.py tests/test_main_window_lifecycle.py -q --tb=short`: `39 passed in 26.51s`.
+- **Status**: Completed
+
 ### Task: Remove duplicate QuickTutorialDialog close button wiring and modernize StatusDock clear-log confirmation (2026-12-28T20:27:00Z)
 - **Completed**: 2026-12-28
 - **Problem / Root Cause**:
