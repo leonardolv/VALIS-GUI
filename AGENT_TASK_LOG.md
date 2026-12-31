@@ -4,9 +4,10 @@ work this file; always append, never overwrite another agent's entries.
 
 ## In Progress
 
-- 2026-12-22T22:16:53.891Z - Dot, GUI-20261223-VA1; branch feat/guided-review-transparency, base 7b9a73af. Clarify existing guided registration fallbacks and requested settings; no pipeline, source, numerical or output-format changes. Full GUI CI pending; local attached cloud is read-only and lacks PySide6. Python syntax checked. See draft PR for exact test status.
-
 ## Completed
+
+- 2026-12-22T22:16:53.891Z - Dot, GUI-20261223-VA1; branch feat/guided-review-transparency, base 7b9a73af. Clarify existing guided registration fallbacks and requested settings; no pipeline, source, numerical or output-format changes. Full GUI CI pending; local attached cloud is read-only and lacks PySide6. Python syntax checked. See draft PR for exact test status.
+  [Reconciled 2026-12-31 by Claude: PR #79 merged]
 
 ### 2026-12-30T15:18:00Z - Replace remaining Yes/No confirmation prompts with action-verb buttons and clean up QualityReportDialog context menu (Antigravity)
 Status: **done** (Antigravity)
