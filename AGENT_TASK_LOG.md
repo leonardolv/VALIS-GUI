@@ -3,6 +3,7 @@ Shared continuity file for automated maintenance runs. Multiple agents may
 work this file; always append, never overwrite another agent's entries.
 
 ## In Progress
+- 2027-01-01T00:55Z | Claude | GUI-20270101-merge-output | claude/ecstatic-bell-letatc | base d138537 | A failed merge must keep the earlier merged slide, and success needs a real file. See GUI log.
 
 ## Completed
 

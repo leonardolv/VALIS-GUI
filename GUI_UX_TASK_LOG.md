@@ -2,6 +2,9 @@
 
 ## In Progress
 
+### GUI-20270101-merge-output
+- 2027-01-01T00:55Z | Claude | claude/ecstatic-bell-letatc | base d138537 | RUN-20270101T0055Z-claude. A failed merge must keep the earlier merged slide, and success needs a real file.
+
 ## Blocked / Needs Review
 
 ## Completed
