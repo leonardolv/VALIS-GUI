@@ -1187,7 +1187,7 @@ python -c "import torch; print(torch.cuda.is_available())"</code></pre>
           <p>Optional: <strong>Export config...</strong> saves the table as JSON for your records.</p></div></li>
         <li><span class="step">4</span><div><div class="label">Run it</div>
           <p>Click <strong>OK</strong>. The merge runs in the background: a <strong>Merge Slides</strong> progress box shows the stage and you can keep using the window. Compression, tile size and quality come from your current Output Settings.</p>
-          <p>Wrong channel names? Click <strong>Cancel</strong> in the progress box, wait for "Merge cancelled" in the status bar, then open Merge Slides again. If the file was already being written, the merge finishes instead; run it again and choose <strong>Overwrite</strong>.</p>
+          <p>Wrong channel names? Click <strong>Cancel</strong> in the progress box, wait for "Merge cancelled" in the status bar, then open Merge Slides again. If the file was already being written, the cancel takes effect when the writing ends, and a slide merged earlier under the same name is kept.</p>
           <div class="outcome">A "Merge Complete" box shows the path: <code>output/&lt;project&gt;/merged_image.ome.tiff</code>.</div></div></li>
       </ol>
 
