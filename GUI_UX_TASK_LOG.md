@@ -4,6 +4,10 @@
 
 ### GUI-20270101-merge-output
 - 2027-01-01T00:55Z | Claude | claude/ecstatic-bell-letatc | base d138537 | RUN-20270101T0055Z-claude. A failed merge must keep the earlier merged slide, and success needs a real file.
+- **Problem**: Merge Slides wrote straight onto the file the user agreed to replace. On a full disk the earlier merged slide became an unreadable file. The app also never checked that a file was written.
+- **Fix**: `merge_registered_slides` writes in a temporary folder next to the result, checks the file, and only then replaces the earlier one. A late cancel discards the new file. Pixels, settings and names do not change.
+- **Verification**: real libvips and the real `save_ome_tiff` on a 150 KB test drive: `main` left a broken file, this branch kept the earlier slide. Normal merges read back with identical pixels. Eight new test cases. Full suite on Linux, Python 3.12: 762 passed. Ten of them build VALIS settings and need model weights that could not be downloaded here, so they ran with untrained weights. Manual and Tutorial updated.
+- **Not checked**: a complete registration and merge of real slides.
 
 ## Blocked / Needs Review
 

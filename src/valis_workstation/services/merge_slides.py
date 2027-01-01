@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import importlib
 import logging
+import os
+import shutil
+import tempfile
 from pathlib import Path
 from typing import Callable
 
@@ -498,9 +501,15 @@ def merge_registered_slides(
 
     logger.info(f"Output file: {output_file}")
 
+    # Written here first. An earlier merged slide with the same name is
+    # replaced only by a finished one. The folder keeps the file name free of
+    # extra dots, which VALIS would read as another extension.
+    staging_dir = Path(tempfile.mkdtemp(prefix=".merge-", dir=output_file.parent))
+    staged_file = staging_dir / output_file.name
+
     # Build merge parameters
     merge_kwargs = {
-        "dst_f": str(output_file),
+        "dst_f": str(staged_file),
         "channel_name_dict": channel_name_dict,
         "src_f_list": src_f_list,
         "non_rigid": True,  # Use non-rigid warping if available
@@ -636,7 +645,7 @@ def merge_registered_slides(
 
             slide_io.save_ome_tiff(
                 merged_img,
-                dst_f=str(output_file),
+                dst_f=str(staged_file),
                 ome_xml=ome_xml,
                 tile_wh=tile_wh,
                 compression=merge_kwargs.get("compression", _DEFAULT_COMPRESSION),
@@ -649,6 +658,16 @@ def merge_registered_slides(
         if progress_callback:
             progress_callback(90)
 
+        # save_ome_tiff can return without writing (float pixels with JPEG).
+        # The app offers no such combination today, but never report it as done.
+        if not staged_file.is_file() or staged_file.stat().st_size == 0:
+            raise UserVisibleError(
+                "No merged slide was written. Check the log for the reason."
+            )
+        if cancel_check and cancel_check():
+            raise UserVisibleError("Merge cancelled by user")
+        os.replace(staged_file, output_file)
+
         logger.info(f"Merge completed successfully: {output_file}")
 
         if progress_callback:
@@ -659,3 +678,5 @@ def merge_registered_slides(
     except Exception as exc:
         logger.exception("Slide merge failed")
         raise UserVisibleError(f"Failed to merge slides: {exc}") from exc
+    finally:
+        shutil.rmtree(staging_dir, ignore_errors=True)

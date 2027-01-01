@@ -17,9 +17,11 @@ scientific stack isn't installed in this environment.
 
 from __future__ import annotations
 
+import os
 import sys
 import types
-from unittest.mock import MagicMock
+from pathlib import Path
+from unittest.mock import DEFAULT, MagicMock
 
 import pytest
 
@@ -32,6 +34,19 @@ from valis_workstation.services.merge_slides import (
     merged_output_file_name,
 )
 from valis_workstation.utils.exceptions import UserVisibleError
+
+
+def _write_slide(*_args, dst_f=None, **_kwargs):
+    """Write a file where VALIS would. Without ``dst_f`` VALIS only returns pixels."""
+    if dst_f is not None:
+        Path(dst_f).write_bytes(b"merged pixels")
+    return DEFAULT
+
+
+def _registrar_mock() -> MagicMock:
+    registrar = MagicMock()
+    registrar.warp_and_merge_slides.side_effect = _write_slide
+    return registrar
 
 
 class FakeVipsImage:
@@ -240,7 +255,7 @@ class TestMaxMinDuplicateBands:
     def test_merge_uses_max_and_keeps_duplicates_for_reduction(
         self, tmp_path, monkeypatch
     ):
-        registrar = MagicMock()
+        registrar = _registrar_mock()
         registrar.slide_dict = {
             n: types.SimpleNamespace(src_f=f"/d/{n}")
             for n in ("a.tiff", "b.tiff")
@@ -253,7 +268,7 @@ class TestMaxMinDuplicateBands:
         )
         fake_io = types.SimpleNamespace(
             get_tile_wh=MagicMock(return_value=512),
-            save_ome_tiff=MagicMock(),
+            save_ome_tiff=MagicMock(side_effect=_write_slide),
             vips2bf_dtype=MagicMock(return_value="uint8"),
             get_shape_xyzct=MagicMock(return_value=(4, 4, 1, 1, 1)),
             check_colormap=MagicMock(return_value=None),
@@ -304,7 +319,7 @@ class TestMergeRegisteredSlidesNormalizeFlag:
         """The pre-existing, already-tested-in-production path: VALIS is
         asked to save the file itself, and this module never touches pixels
         or imports valis.slide_io."""
-        registrar = MagicMock()
+        registrar = _registrar_mock()
         registrar.warp_and_merge_slides.return_value = (
             FakeVipsImage([1, 2, 3]),
             ["DAPI", "GFP"],
@@ -320,14 +335,15 @@ class TestMergeRegisteredSlidesNormalizeFlag:
         assert result == tmp_path / "merged_image.ome.tiff"
         registrar.warp_and_merge_slides.assert_called_once()
         called_kwargs = registrar.warp_and_merge_slides.call_args.kwargs
-        assert called_kwargs["dst_f"] == str(result)
+        assert Path(called_kwargs["dst_f"]).name == result.name
+        assert result.read_bytes() == b"merged pixels"
         # No call to get_ref_slide - the normalize branch never runs.
         registrar.get_ref_slide.assert_not_called()
 
     def test_normalize_true_builds_stretches_and_saves_via_slide_io(
         self, tmp_path, monkeypatch
     ):
-        registrar = MagicMock()
+        registrar = _registrar_mock()
         merged_img = FakeVipsImage([[0, 100], [10, 60]], fmt="uchar")
         registrar.warp_and_merge_slides.return_value = (
             merged_img,
@@ -340,7 +356,7 @@ class TestMergeRegisteredSlidesNormalizeFlag:
 
         fake_slide_io = types.SimpleNamespace(
             get_tile_wh=MagicMock(return_value=512),
-            save_ome_tiff=MagicMock(),
+            save_ome_tiff=MagicMock(side_effect=_write_slide),
         )
         monkeypatch.setitem(sys.modules, "valis.slide_io", fake_slide_io)
         monkeypatch.setitem(sys.modules, "valis", types.SimpleNamespace())
@@ -363,7 +379,8 @@ class TestMergeRegisteredSlidesNormalizeFlag:
         saved_img = save_args[0]
         assert saved_img._band_values[0] == pytest.approx([0, 255])
         assert saved_img._band_values[1] == pytest.approx([0, 255])
-        assert save_kwargs["dst_f"] == str(result)
+        assert Path(save_kwargs["dst_f"]).name == result.name
+        assert result.read_bytes() == b"merged pixels"
         assert save_kwargs["ome_xml"] == "<OME/>"
         assert save_kwargs["tile_wh"] == 512
         fake_slide_io.get_tile_wh.assert_called_once_with(
@@ -373,7 +390,7 @@ class TestMergeRegisteredSlidesNormalizeFlag:
     def test_normalize_true_respects_explicit_tile_size_without_asking_valis(
         self, tmp_path, monkeypatch
     ):
-        registrar = MagicMock()
+        registrar = _registrar_mock()
         registrar.warp_and_merge_slides.return_value = (
             FakeVipsImage([0, 255]),
             ["DAPI"],
@@ -381,7 +398,7 @@ class TestMergeRegisteredSlidesNormalizeFlag:
         )
         fake_slide_io = types.SimpleNamespace(
             get_tile_wh=MagicMock(return_value=999),
-            save_ome_tiff=MagicMock(),
+            save_ome_tiff=MagicMock(side_effect=_write_slide),
         )
         monkeypatch.setitem(sys.modules, "valis.slide_io", fake_slide_io)
         monkeypatch.setitem(sys.modules, "valis", types.SimpleNamespace())
@@ -400,7 +417,7 @@ class TestMergeRegisteredSlidesNormalizeFlag:
     def test_normalize_true_cancelled_after_build_raises_and_never_saves(
         self, tmp_path, monkeypatch
     ):
-        registrar = MagicMock()
+        registrar = _registrar_mock()
         registrar.warp_and_merge_slides.return_value = (
             FakeVipsImage([0, 255]),
             ["DAPI"],
@@ -408,7 +425,7 @@ class TestMergeRegisteredSlidesNormalizeFlag:
         )
         fake_slide_io = types.SimpleNamespace(
             get_tile_wh=MagicMock(return_value=512),
-            save_ome_tiff=MagicMock(),
+            save_ome_tiff=MagicMock(side_effect=_write_slide),
         )
         monkeypatch.setitem(sys.modules, "valis.slide_io", fake_slide_io)
         monkeypatch.setitem(sys.modules, "valis", types.SimpleNamespace())
@@ -434,13 +451,13 @@ class TestMergeRegisteredSlidesNormalizeFlag:
     def test_progress_callback_reaches_100_for_both_paths(self, tmp_path, monkeypatch):
         fake_slide_io = types.SimpleNamespace(
             get_tile_wh=MagicMock(return_value=512),
-            save_ome_tiff=MagicMock(),
+            save_ome_tiff=MagicMock(side_effect=_write_slide),
         )
         monkeypatch.setitem(sys.modules, "valis.slide_io", fake_slide_io)
         monkeypatch.setitem(sys.modules, "valis", types.SimpleNamespace())
 
         for normalize in (False, True):
-            registrar = MagicMock()
+            registrar = _registrar_mock()
             registrar.warp_and_merge_slides.return_value = (
                 FakeVipsImage([0, 255]),
                 ["DAPI"],
@@ -558,7 +575,7 @@ class TestMergeRegisteredSlidesColormap:
     def test_all_auto_does_not_pass_a_colormap_kwarg(self, tmp_path):
         """Preserves VALIS's own default (auto-assigned) exactly - no
         equivalent-but-different override when nothing was actually chosen."""
-        registrar = MagicMock()
+        registrar = _registrar_mock()
         registrar.warp_and_merge_slides.return_value = (
             FakeVipsImage([1, 2, 3]),
             ["DAPI", "GFP"],
@@ -573,7 +590,7 @@ class TestMergeRegisteredSlidesColormap:
         assert "colormap" not in called_kwargs
 
     def test_explicit_colors_reach_warp_and_merge_slides(self, tmp_path):
-        registrar = MagicMock()
+        registrar = _registrar_mock()
         registrar.warp_and_merge_slides.return_value = (
             FakeVipsImage([1, 2, 3]),
             ["DAPI", "GFP"],
@@ -593,7 +610,7 @@ class TestMergeRegisteredSlidesColormap:
         """The normalize path builds the image via a separate,
         `dst_f=None` call - the colormap must still be forwarded there,
         since that's what actually gets embedded into the returned OME-XML."""
-        registrar = MagicMock()
+        registrar = _registrar_mock()
         merged_img = FakeVipsImage([[0, 100], [10, 60]], fmt="uchar")
         registrar.warp_and_merge_slides.return_value = (
             merged_img,
@@ -606,7 +623,7 @@ class TestMergeRegisteredSlidesColormap:
 
         fake_slide_io = types.SimpleNamespace(
             get_tile_wh=MagicMock(return_value=512),
-            save_ome_tiff=MagicMock(),
+            save_ome_tiff=MagicMock(side_effect=_write_slide),
         )
         monkeypatch.setitem(sys.modules, "valis.slide_io", fake_slide_io)
         monkeypatch.setitem(sys.modules, "valis", types.SimpleNamespace())
@@ -637,7 +654,7 @@ class TestMergeRegisteredSlidesSlideSelection:
 
     @staticmethod
     def _registrar_with_slides(**src_f_by_name: str) -> MagicMock:
-        registrar = MagicMock()
+        registrar = _registrar_mock()
         registrar.slide_dict = {
             name: types.SimpleNamespace(src_f=src_f)
             for name, src_f in src_f_by_name.items()
@@ -744,7 +761,7 @@ class TestMergeRegisteredSlidesSlideSelection:
 
         fake_slide_io = types.SimpleNamespace(
             get_tile_wh=MagicMock(return_value=512),
-            save_ome_tiff=MagicMock(),
+            save_ome_tiff=MagicMock(side_effect=_write_slide),
         )
         monkeypatch.setitem(sys.modules, "valis.slide_io", fake_slide_io)
         monkeypatch.setitem(sys.modules, "valis", types.SimpleNamespace())
@@ -819,7 +836,7 @@ class TestMergeRegisteredSlidesLastDuplicateHandling:
 
     @staticmethod
     def _registrar_with_slides(**src_f_by_name: str) -> MagicMock:
-        registrar = MagicMock()
+        registrar = _registrar_mock()
         registrar.slide_dict = {
             name: types.SimpleNamespace(src_f=src_f)
             for name, src_f in src_f_by_name.items()
@@ -913,7 +930,7 @@ class TestMergeRegisteredSlidesAverageDuplicateHandling:
 
     @staticmethod
     def _registrar_with_slides(**src_f_by_name: str) -> MagicMock:
-        registrar = MagicMock()
+        registrar = _registrar_mock()
         registrar.slide_dict = {
             name: types.SimpleNamespace(src_f=src_f)
             for name, src_f in src_f_by_name.items()
@@ -936,7 +953,7 @@ class TestMergeRegisteredSlidesAverageDuplicateHandling:
     def _fake_slide_io(self, ome_xml_text="<OME averaged/>"):
         return types.SimpleNamespace(
             get_tile_wh=MagicMock(return_value=512),
-            save_ome_tiff=MagicMock(),
+            save_ome_tiff=MagicMock(side_effect=_write_slide),
             vips2bf_dtype=MagicMock(return_value="uint8"),
             get_shape_xyzct=MagicMock(return_value=(4, 4, 1, 2, 1)),
             check_colormap=MagicMock(return_value=None),
@@ -1037,7 +1054,8 @@ class TestMergeRegisteredSlidesAverageDuplicateHandling:
         )
 
         called_kwargs = registrar.warp_and_merge_slides.call_args.kwargs
-        assert called_kwargs["dst_f"] == str(tmp_path / "merged_image.ome.tiff")
+        assert Path(called_kwargs["dst_f"]).name == "merged_image.ome.tiff"
+        assert (tmp_path / "merged_image.ome.tiff").is_file()
         # The unsaved-build-only helpers were never reached.
         registrar.get_ref_slide.assert_not_called()
 
@@ -1132,7 +1150,7 @@ class TestMergeCompressionIsAMethodName:
     crash every real merge with AttributeError."""
 
     def test_compression_level_is_translated_to_a_string(self, tmp_path) -> None:
-        registrar = MagicMock()
+        registrar = _registrar_mock()
         registrar.slide_dict = {
             "a.tiff": types.SimpleNamespace(src_f="/data/a.tiff"),
             "b.tiff": types.SimpleNamespace(src_f="/data/b.tiff"),
@@ -1186,7 +1204,7 @@ class TestMergedOutputFileName:
         assert merged_output_file_name(text) == expected
 
     def test_a_traversal_name_stays_inside_the_output_folder(self, tmp_path) -> None:
-        registrar = MagicMock()
+        registrar = _registrar_mock()
         registrar.slide_dict = {
             "a.tiff": types.SimpleNamespace(src_f="/data/a.tiff"),
             "b.tiff": types.SimpleNamespace(src_f="/data/b.tiff"),
@@ -1208,7 +1226,78 @@ class TestMergedOutputFileName:
         assert result.parent == out_dir
         assert result.name == ".._escaped.ome.tiff"
         kwargs = registrar.warp_and_merge_slides.call_args.kwargs
-        assert kwargs["dst_f"] == str(result)
+        assert Path(kwargs["dst_f"]).resolve().is_relative_to(out_dir.resolve())
+        assert result.is_file() and os.listdir(tmp_path) == ["out"]
+
+
+@pytest.mark.parametrize("normalize", [False, True])
+class TestEarlierMergedSlideIsKept:
+    """The user agreed to replace ``m.ome.tiff``. That must cost nothing if the merge fails."""
+
+    OLD = b"merged last week"
+
+    def _run(self, tmp_path, monkeypatch, normalize, save, cancel_check=None):
+        registrar = _registrar_mock()
+        registrar.slide_dict = {
+            name: types.SimpleNamespace(src_f=f"/data/{name}") for name in ("a.tiff", "b.tiff")
+        }
+        fake_io = types.SimpleNamespace(save_ome_tiff=MagicMock(side_effect=save))
+        monkeypatch.setitem(sys.modules, "valis.slide_io", fake_io)
+        registrar.warp_and_merge_slides.return_value = (
+            FakeVipsImage([[0, 1], [2, 3]]), ["A", "B"], "<OME/>"
+        )
+        if not normalize:
+            registrar.warp_and_merge_slides.side_effect = save
+        (tmp_path / "m.ome.tiff").write_bytes(self.OLD)
+        return merge_registered_slides(
+            registrar=registrar,
+            merge_config={
+                "channels": [
+                    {"slide_name": "a.tiff", "channel_name": "A", "color": "Auto"},
+                    {"slide_name": "b.tiff", "channel_name": "B", "color": "Auto"},
+                ],
+                "duplicate_handling": "first",
+                "output_name": "m",
+                "normalize": normalize,
+            },
+            output_path=tmp_path,
+            save_config={"tile_size": 512},
+            cancel_check=cancel_check,
+        )
+
+    def _assert_kept(self, tmp_path):
+        assert (tmp_path / "m.ome.tiff").read_bytes() == self.OLD
+        assert os.listdir(tmp_path) == ["m.ome.tiff"]
+
+    def test_disk_full_halfway(self, tmp_path, monkeypatch, normalize):
+        def save(*args, dst_f=None, **kwargs):
+            _write_slide(dst_f=dst_f)
+            raise OSError("No space left on device")
+
+        with pytest.raises(UserVisibleError, match="No space left"):
+            self._run(tmp_path, monkeypatch, normalize, save)
+        self._assert_kept(tmp_path)
+
+    def test_valis_returns_without_writing(self, tmp_path, monkeypatch, normalize):
+        with pytest.raises(UserVisibleError, match="No merged slide was written"):
+            self._run(tmp_path, monkeypatch, normalize, lambda *a, **k: DEFAULT)
+        self._assert_kept(tmp_path)
+
+    def test_cancelled_while_saving(self, tmp_path, monkeypatch, normalize):
+        saved = []
+
+        def save(*args, **kwargs):
+            saved.append(True)
+            return _write_slide(**kwargs)
+
+        with pytest.raises(UserVisibleError, match="cancelled"):
+            self._run(tmp_path, monkeypatch, normalize, save, lambda: bool(saved))
+        self._assert_kept(tmp_path)
+
+    def test_a_finished_merge_replaces_it(self, tmp_path, monkeypatch, normalize):
+        result = self._run(tmp_path, monkeypatch, normalize, _write_slide)
+        assert result.read_bytes() == b"merged pixels"
+        assert os.listdir(tmp_path) == ["m.ome.tiff"]
 
 
 class TestExistingOutputGuard:
